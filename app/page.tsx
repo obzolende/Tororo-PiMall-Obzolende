@@ -1,4 +1,21 @@
-import { ShoppingBag, Coins, Smartphone, Shield, Zap } from "lucide-react"
+import {
+  ShoppingBag,
+  Coins,
+  Smartphone,
+  Shield,
+  ShieldCheck,
+  Zap,
+  Bot,
+  Globe,
+  Users,
+  LayoutDashboard,
+  Store,
+  Settings,
+  Building2,
+  UserCog,
+  LogIn,
+  UserPlus,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import Link from "next/link"
@@ -14,7 +31,7 @@ export default function HomePage() {
               <div className="w-8 h-8 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full flex items-center justify-center">
                 <Coins className="w-5 h-5 text-white" />
               </div>
-              <h1 className="text-xl font-bold text-gray-900">ObzolendePi</h1>
+              <h1 className="text-xl font-bold text-gray-900">Tororo PiMall Obzolende</h1>
             </div>
             <Link href="/profile">
               <Button variant="outline" size="sm">
@@ -29,11 +46,13 @@ export default function HomePage() {
       <section className="container mx-auto px-4 py-8">
         <div className="text-center space-y-6">
           <div className="space-y-4">
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900">Shop with Pi Coins</h2>
+            <h2 className="text-3xl md:text-4xl font-bold text-gray-900">Uganda's Pi-Powered Digital Marketplace</h2>
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Experience seamless shopping without traditional banking. Pay with Pi coins for products of your choice at
-              your fingertips.
-            </p>
+  Buy, sell, advertise and grow your business using Pi.
+  Tororo PiMall Obzolende connects buyers, sellers,
+  businesses and service providers across Uganda in one
+  trusted marketplace.
+</p>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -51,7 +70,130 @@ export default function HomePage() {
                 <Coins className="w-5 h-5 mr-2" />
                 My Pi Wallet
               </Button>
-            </Link>
+            </Link><Link href="/gift-pi">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-pink-600 hover:bg-pink-700"
+  >
+    🎁 Gift Pi
+  </Button>
+</Link><Link href="/pi-sacco">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-green-600 hover:bg-green-700"
+  >
+    <Coins className="w-5 h-5 mr-2" />
+    Pi SACCO
+  </Button>
+</Link>
+<Link href="/odma">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700"
+  >
+    <Bot className="w-5 h-5 mr-2" />
+    ODMA
+  </Button>
+</Link>
+<Link href="/escrow">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700"
+  >
+    <ShieldCheck className="w-5 h-5 mr-2" />
+    Escrow
+  </Button>
+</Link>
+<Link href="/pi-converter">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-yellow-600 hover:bg-yellow-700"
+  >
+    <Globe className="w-5 h-5 mr-2" />
+    Pi Financial Hub
+  </Button>
+</Link>
+<Link href="/invite-earn">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-green-600 hover:bg-green-700"
+  >
+    <Users className="w-5 h-5 mr-2" />
+    Invite & Earn
+  </Button>
+</Link>
+<Link href="/dashboard">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-blue-800 hover:bg-blue-900"
+  >
+    <LayoutDashboard className="w-5 h-5 mr-2" />
+    Dashboard
+  </Button>
+</Link>
+<Link href="/seller-center">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700"
+  >
+    <Store className="w-5 h-5 mr-2" />
+    Seller Center
+  </Button>
+</Link>
+<Link href="/admin">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-red-600 hover:bg-red-700"
+  >
+    <Settings className="w-5 h-5 mr-2" />
+    Admin Dashboard
+  </Button>
+</Link>
+<Link href="/business-directory">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-cyan-600 hover:bg-cyan-700"
+  >
+    <Building2 className="w-5 h-5 mr-2" />
+    Business Directory
+  </Button>
+</Link>
+<Link href="/employee-management">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700"
+  >
+    <UserCog className="w-5 h-5 mr-2" />
+    Employee Management
+  </Button>
+</Link>
+<Link href="/role-management">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-violet-600 hover:bg-violet-700"
+  >
+    <Shield className="w-5 h-5 mr-2" />
+    Role Management
+  </Button>
+</Link>
+<Link href="/login">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-blue-700 hover:bg-blue-800"
+  >
+    <LogIn className="w-5 h-5 mr-2" />
+    Login
+  </Button>
+</Link>
+<Link href="/register">
+  <Button
+    size="lg"
+    className="w-full sm:w-auto bg-green-600 hover:bg-green-700"
+  >
+    <UserPlus className="w-5 h-5 mr-2" />
+    Register
+  </Button>
+</Link>
           </div>
         </div>
       </section>

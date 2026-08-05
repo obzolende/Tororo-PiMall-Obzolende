@@ -1,63 +1,41 @@
+"use client";
 import { Search, Filter, ShoppingCart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import Image from "next/image"
-import Link from "next/link"
-
-const products = [
-  {
-    id: 1,
-    name: "Wireless Headphones",
-    price: "25.5",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Electronics",
-    rating: 4.5,
-  },
-  {
-    id: 2,
-    name: "Smart Watch",
-    price: "89.99",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Electronics",
-    rating: 4.8,
-  },
-  {
-    id: 3,
-    name: "Bluetooth Speaker",
-    price: "45.0",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Electronics",
-    rating: 4.3,
-  },
-  {
-    id: 4,
-    name: "Phone Case",
-    price: "12.99",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Accessories",
-    rating: 4.1,
-  },
-  {
-    id: 5,
-    name: "Laptop Stand",
-    price: "35.5",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Accessories",
-    rating: 4.6,
-  },
-  {
-    id: 6,
-    name: "USB Cable",
-    price: "8.99",
-    image: "/placeholder.svg?height=200&width=200",
-    category: "Accessories",
-    rating: 4.2,
-  },
-]
-
+import Link from "next/link";
+import { useEffect, useState } from "react";
+  
 export default function ShopPage() {
+  const [products, setProducts] = useState<any[]>([]);
+const [loading, setLoading] = useState(true);
+
+useEffect(() => {
+  async function loadProducts() {
+    try {
+      const res = await fetch("/api/products");
+      const data = await res.json();
+
+console.log("Products API:", data);
+
+if (Array.isArray(data)) {
+  setProducts(data);
+} else {
+  console.error("Expected an array but received:", data);
+  setProducts([]);
+}
+console.log("Products:", data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  loadProducts();
+}, []);
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -95,11 +73,14 @@ export default function ShopPage() {
 
         {/* Product Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {products.map((product) => (
+         {Array.isArray(products) &&
+  products.map((product) => (
             <Card key={product.id} className="overflow-hidden hover:shadow-lg transition-shadow">
               <div className="aspect-square relative">
                 <Image src={product.image || "/placeholder.svg"} alt={product.name} fill className="object-cover" />
-                <Badge className="absolute top-2 left-2 bg-purple-600">{product.category}</Badge>
+                <Badge className="absolute top-2 left-2 bg-purple-600">
+  {product.category?.name}
+</Badge>
               </div>
               <CardContent className="p-4">
                 <div className="space-y-2">
@@ -107,18 +88,50 @@ export default function ShopPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-1">
                       <span className="text-2xl font-bold text-purple-600">π</span>
-                      <span className="text-xl font-bold">{product.price}</span>
+                      <span className="text-xl font-bold">
+  {product.piPrice ?? product.price}
+</span>
                     </div>
                     <div className="flex items-center space-x-1">
                       <span className="text-yellow-500">★</span>
-                      <span className="text-sm text-gray-600">{product.rating}</span>
+                      <span className="text-sm text-gray-600">New</span>
                     </div>
                   </div>
-                  <Link href={`/product/${product.id}`}>
-                    <Button className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700">
-                      View Details
-                    </Button>
-                  </Link>
+                  <div className="space-y-2">
+  <Link href={`/product/${product.id}`}>
+    <Button className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700">
+      View Details
+    </Button>
+  </Link>
+
+  <Button
+  variant="outline"
+  className="w-full"
+  onClick={async () => {
+    try {
+      const response = await fetch("/api/cart", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          productId: product.id,
+        }),
+      });
+
+      const data = await response.json();
+
+      alert(data.message);
+    } catch (error) {
+      console.error(error);
+      alert("Unable to add product to cart.");
+    }
+  }}
+>
+  <ShoppingCart className="w-4 h-4 mr-2" />
+  Add to Cart
+</Button>
+</div>
                 </div>
               </CardContent>
             </Card>

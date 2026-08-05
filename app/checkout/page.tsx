@@ -1,12 +1,74 @@
+"use client";
 import { ArrowLeft, CreditCard, Shield, CheckCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import Link from "next/link"
+import Link from "next/link";
+import { useEffect, useState } from "react";
 
 export default function CheckoutPage() {
+ const [loading, setLoading] = useState(false);
+const [cart, setCart] = useState<any>(null);
+
+useEffect(() => {
+  loadCart();
+}, []);
+
+async function loadCart() {
+  try {
+    const response = await fetch("/api/cart")
+   const data = await response.json();
+
+console.log("Checkout Cart:", data);
+
+setCart(data);
+
+console.log("Cart items:", data.items);
+  } catch (error) {
+    console.error(error);
+  }
+}
+ const cartItems = cart?.items || [];
+
+const subtotal = cartItems.reduce(
+  (sum: number, item: any) =>
+    sum +
+    Number(item.product.piPrice ?? item.product.price) *
+      item.quantity,
+  0
+);
+
+const shipping = cartItems.length > 0 ? 5 : 0;
+
+const total = subtotal + shipping;
+
+async function handleCheckout() {
+  setLoading(true);
+
+  try {
+    const response = await fetch("/api/checkout", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Checkout failed.");
+    }
+
+    alert("Order created successfully!");
+
+  } catch (error: any) {
+    alert(error.message);
+  } finally {
+    setLoading(false);
+  }
+}
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -110,56 +172,95 @@ export default function CheckoutPage() {
               <CardHeader>
                 <CardTitle>Order Summary</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  <div className="flex justify-between">
-                    <span>Wireless Headphones × 1</span>
-                    <div className="flex items-center space-x-1">
-                      <span className="text-purple-600">π</span>
-                      <span>25.50</span>
-                    </div>
-                  </div>
+              <CardContent className="space-y-4"> 
+                <div className="space-y-3">       
 
-                  <div className="flex justify-between">
-                    <span>Smart Watch × 2</span>
-                    <div className="flex items-center space-x-1">
-                      <span className="text-purple-600">π</span>
-                      <span>179.98</span>
-                    </div>
-                  </div>
+  {cartItems.map((item: any) => (
 
-                  <Separator />
+    <div
+      key={item.id}
+      className="flex justify-between"
+    >
 
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <div className="flex items-center space-x-1">
-                      <span className="text-purple-600">π</span>
-                      <span>205.48</span>
-                    </div>
-                  </div>
+      <span>
+        {item.product.name} × {item.quantity}
+      </span>
 
-                  <div className="flex justify-between">
-                    <span>Shipping</span>
-                    <div className="flex items-center space-x-1">
-                      <span className="text-purple-600">π</span>
-                      <span>5.00</span>
-                    </div>
-                  </div>
+      <div className="flex items-center space-x-1">
 
-                  <Separator />
+        <span className="text-purple-600">
+          π
+        </span>
 
-                  <div className="flex justify-between text-lg font-semibold">
-                    <span>Total</span>
-                    <div className="flex items-center space-x-1">
-                      <span className="text-purple-600 text-xl">π</span>
-                      <span>210.48</span>
-                    </div>
-                  </div>
-                </div>
+        <span>
+          {(
+            Number(item.product.piPrice ?? item.product.price) *
+            item.quantity
+          ).toFixed(2)}
+        </span>
 
-                <Button className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700">
+      </div>
+
+    </div>
+
+  ))}
+
+  <Separator />
+
+  <div className="flex justify-between">
+
+    <span>Subtotal</span>
+
+    <div className="flex items-center space-x-1">
+
+      <span className="text-purple-600">π</span>
+
+      <span>{subtotal.toFixed(2)}</span>
+
+    </div>
+
+  </div>
+
+  <div className="flex justify-between">
+
+    <span>Shipping</span>
+
+    <div className="flex items-center space-x-1">
+
+      <span className="text-purple-600">π</span>
+
+      <span>{shipping.toFixed(2)}</span>
+
+    </div>
+
+  </div>
+
+  <Separator />
+
+  <div className="flex justify-between text-lg font-semibold">
+
+    <span>Total</span>
+
+    <div className="flex items-center space-x-1">
+
+      <span className="text-purple-600 text-xl">
+        π
+      </span>
+
+      <span>{total.toFixed(2)}</span>
+
+    </div>
+
+  </div>
+
+</div>
+               <Button
+  onClick={handleCheckout}
+  disabled={loading}
+  className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700"
+>
                   <CreditCard className="w-4 h-4 mr-2" />
-                  Pay with Pi Coins
+{loading ? "Creating Order..." : "Pay with Pi Coins"}
                 </Button>
 
                 <div className="text-center space-y-2">

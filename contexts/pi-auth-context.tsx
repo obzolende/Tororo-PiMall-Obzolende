@@ -277,8 +277,21 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    initializePiAndAuthenticate();
-  }, []);
+  const isLocalhost =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+
+  if (isLocalhost) {
+    console.log("🚀 Development Mode - Skipping Pi Authentication");
+
+    setIsAuthenticated(true);
+    setAuthMessage("Development Mode");
+
+    return;
+  }
+
+  initializePiAndAuthenticate();
+}, []);
 
   const value: PiAuthContextType = {
     isAuthenticated,
