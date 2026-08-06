@@ -8,5 +8,6 @@ export const config = {
     "/profile/:path*",
     "/wallet/:path*",
     "/checkout/:path*",
+    "/seller-center/:path*",
   ],
 };

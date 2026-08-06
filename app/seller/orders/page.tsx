@@ -22,7 +22,7 @@ export default function SellerOrdersPage() {
         const res = await fetch("/api/seller/orders");
         const data = await res.json();
 
-        setOrders(data);
+       setOrders(Array.isArray(data) ? data : []);
       } catch (error) {
         console.error(error);
       } finally {
@@ -65,7 +65,9 @@ export default function SellerOrdersPage() {
     <Clock className="w-8 h-8 mb-3 text-yellow-700" />
     <h2 className="text-xl font-bold">Pending</h2>
     <p className="text-3xl font-bold mt-2">
-      {orders.filter(order => order.status === "PENDING").length}
+      {(Array.isArray(orders) ? orders : []).filter(
+  order => order.status === "PENDING"
+).length}
     </p>
   </div>
 
@@ -73,7 +75,9 @@ export default function SellerOrdersPage() {
     <ShoppingCart className="w-8 h-8 mb-3 text-blue-700" />
     <h2 className="text-xl font-bold">Processing</h2>
     <p className="text-3xl font-bold mt-2">
-      {orders.filter(order => order.status === "PROCESSING").length}
+     {(Array.isArray(orders) ? orders : []).filter(
+  order => order.status === "PROCESSING"
+).length}
     </p>
   </div>
 
@@ -81,7 +85,9 @@ export default function SellerOrdersPage() {
     <CheckCircle className="w-8 h-8 mb-3 text-green-700" />
     <h2 className="text-xl font-bold">Completed</h2>
     <p className="text-3xl font-bold mt-2">
-      {orders.filter(order => order.status === "DELIVERED").length}
+      {(Array.isArray(orders) ? orders : []).filter(
+  order => order.status === "DELIVERED"
+).length}
     </p>
   </div>
 
@@ -89,7 +95,9 @@ export default function SellerOrdersPage() {
     <XCircle className="w-8 h-8 mb-3 text-red-700" />
     <h2 className="text-xl font-bold">Cancelled</h2>
     <p className="text-3xl font-bold mt-2">
-      {orders.filter(order => order.status === "CANCELLED").length}
+      {(Array.isArray(orders) ? orders : []).filter(
+  order => order.status === "CANCELLED"
+).length}
     </p>
   </div>
 
@@ -111,31 +119,62 @@ export default function SellerOrdersPage() {
 
             </thead>
 
-            <tbody>
+           <tbody>
 
-              <tr>
+  {loading ? (
 
-                <td className="p-4">No Orders Yet</td>
+    <tr>
+      <td colSpan={5} className="p-6 text-center">
+        Loading orders...
+      </td>
+    </tr>
 
-                <td className="p-4">-</td>
+  ) : orders.length === 0 ? (
 
-                <td className="p-4">-</td>
+    <tr>
+      <td colSpan={5} className="p-6 text-center text-gray-500">
+        No Orders Yet
+      </td>
+    </tr>
 
-                <td className="p-4">
-                  <span className="bg-gray-200 px-3 py-1 rounded">
-                    Empty
-                  </span>
-                </td>
+  ) : (
 
-                <td className="p-4">
-                  -
-                </td>
+    orders.map((order) => (
 
-              </tr>
+      <tr key={order.id} className="border-t">
 
-            </tbody>
+        <td className="p-4">
+          {order.orderNumber}
+        </td>
 
-          </table>
+        <td className="p-4">
+          {order.user.firstName} {order.user.lastName}
+        </td>
+
+        <td className="p-4">
+          {order.totalPi ?? order.totalAmount} π
+        </td>
+
+        <td className="p-4">
+          <span className="px-3 py-1 rounded bg-gray-100">
+            {order.status}
+          </span>
+        </td>
+
+        <td className="p-4">
+          <Button variant="outline" size="sm">
+            View
+          </Button>
+        </td>
+
+      </tr>
+
+    ))
+
+  )}
+
+</tbody>
+        </table>
 
         </div>
 

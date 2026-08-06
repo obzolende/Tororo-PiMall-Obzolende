@@ -57,11 +57,11 @@ async function handleCheckout() {
 
     const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Checkout failed.");
-    }
+if (!response.ok) {
+  throw new Error(data.message || "Checkout failed.");
+}
 
-    alert("Order created successfully!");
+window.location.href = `/order/${data.orderId}`;
 
   } catch (error: any) {
     alert(error.message);
