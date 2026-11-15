@@ -3,23 +3,25 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   try {
-   // Temporary owner until authentication is completed
-const ownerId = "cmrjmac3b0000v3qkg7kp471q";
+    // Temporary owner until authentication is completed
+    const ownerId = "cmrjmac3b0000v3qkg7kp471q";
 
-const business = await prisma.business.findFirst({
-  where: {
-    ownerId,
-  },
-});
+    const business = await prisma.business.findFirst({
+      where: {
+        ownerId,
+      },
+    });
 
-if (!business) {
-  return NextResponse.json(
-    { error: "Business not found." },
-    { status: 404 }
-  );
-}
+    console.log("Temporary owner ID:", ownerId);
+    console.log("Business found:", business);
 
-const businessId = business.id;
+    // If the seller has no business yet, return an empty order list.
+    // This prevents the seller dashboard from showing a Next.js 404 page.
+    if (!business) {
+      return NextResponse.json([]);
+    }
+
+    const businessId = business.id;
 
     const orders = await prisma.order.findMany({
       where: {

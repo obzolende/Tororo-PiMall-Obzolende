@@ -1,277 +1,753 @@
 "use client";
-import { ArrowLeft, CreditCard, Shield, CheckCircle } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Separator } from "@/components/ui/separator"
-import Link from "next/link";
+
+import {
+  ArrowLeft,
+  CreditCard,
+  Shield,
+  CheckCircle,
+} from "lucide-react";
+
 import { useEffect, useState } from "react";
 
+import Link from "next/link";
+
+import { Button } from "@/components/ui/button";
+
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+
+import { usePiAuth } from "@/contexts/pi-auth-context";
+
 export default function CheckoutPage() {
- const [loading, setLoading] = useState(false);
-const [cart, setCart] = useState<any>(null);
+  const [loading, setLoading] =
+    useState(false);
 
-useEffect(() => {
-  loadCart();
-}, []);
+  const [cart, setCart] =
+    useState<any>(null);
 
-async function loadCart() {
-  try {
-    const response = await fetch("/api/cart")
-   const data = await response.json();
+  const {
+    isAuthenticated,
+    authMessage,
+    hasError,
+    error: piAuthError,
+  } = usePiAuth();
 
-console.log("Checkout Cart:", data);
+  /* =====================================================
+     LOAD CART
+  ===================================================== */
 
-setCart(data);
+  useEffect(() => {
+    loadCart();
+  }, []);
 
-console.log("Cart items:", data.items);
-  } catch (error) {
-    console.error(error);
+  async function loadCart() {
+    try {
+      const response = await fetch(
+        "/api/cart",
+        {
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      const data =
+        await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message ||
+            "Unable to load cart."
+        );
+      }
+
+      console.log(
+        "Checkout Cart:",
+        data
+      );
+
+      setCart(data);
+    } catch (error) {
+      console.error(
+        "Cart loading error:",
+        error
+      );
+    }
   }
-}
- const cartItems = cart?.items || [];
 
-const subtotal = cartItems.reduce(
-  (sum: number, item: any) =>
-    sum +
-    Number(item.product.piPrice ?? item.product.price) *
-      item.quantity,
-  0
-);
+  /* =====================================================
+     CART CALCULATIONS
+  ===================================================== */
 
-const shipping = cartItems.length > 0 ? 5 : 0;
+  const cartItems =
+    cart?.items || [];
 
-const total = subtotal + shipping;
+  const subtotal = cartItems.reduce(
+    (
+      sum: number,
+      item: any
+    ) =>
+      sum +
+      Number(
+        item.product.piPrice ??
+          item.product.price
+      ) *
+        item.quantity,
+    0
+  );
 
-async function handleCheckout() {
-  setLoading(true);
+  const shipping =
+    cartItems.length > 0
+      ? 5
+      : 0;
 
-  try {
-    const response = await fetch("/api/checkout", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
+  const total =
+    subtotal + shipping;
 
-    const data = await response.json();
+  /* =====================================================
+     CREATE PENDING ORDER
+  ===================================================== */
 
-if (!response.ok) {
-  throw new Error(data.message || "Checkout failed.");
-}
+  async function createPendingOrder() {
+    const response =
+      await fetch(
+        "/api/checkout",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+          credentials: "include",
+        }
+      );
 
-window.location.href = `/order/${data.orderId}`;
+    const data =
+      await response.json();
 
-  } catch (error: any) {
-    alert(error.message);
-  } finally {
-    setLoading(false);
+    if (!response.ok) {
+      throw new Error(
+        data?.message ||
+          "Unable to create order."
+      );
+    }
+
+    if (!data.orderId) {
+      throw new Error(
+        "The server did not return an order ID."
+      );
+    }
+
+    if (
+      data.totalPi ===
+        undefined ||
+      data.totalPi === null
+    ) {
+      throw new Error(
+        "The server did not return the Pi payment amount."
+      );
+    }
+
+    return data;
   }
-}
+
+  /* =====================================================
+     APPROVE PAYMENT ON OUR SERVER
+  ===================================================== */
+
+  async function approvePiPayment(
+    paymentId: string
+  ) {
+    console.log(
+      "Pi payment ready for approval:",
+      paymentId
+    );
+
+    const response =
+      await fetch(
+        "/api/pi/payments/approve",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            paymentId,
+          }),
+        }
+      );
+
+    const data =
+      await response
+        .json()
+        .catch(() => null);
+
+    if (!response.ok) {
+      console.error(
+        "Pi approval error:",
+        data
+      );
+
+      throw new Error(
+        data?.message ||
+          "Pi payment approval failed."
+      );
+    }
+
+    if (data?.success === false) {
+      throw new Error(
+        data?.message ||
+          "Pi payment approval failed."
+      );
+    }
+
+    console.log(
+      "✅ Pi payment approved:",
+      data
+    );
+
+    return data;
+  }
+    /* =====================================================
+     COMPLETE PAYMENT ON OUR SERVER
+  ===================================================== */
+
+  async function completePiPayment(
+    paymentId: string,
+    txid: string,
+    orderId: string
+  ) {
+    console.log(
+      "Pi payment ready for completion:",
+      {
+        paymentId,
+        txid,
+        orderId,
+      }
+    );
+
+    const response =
+      await fetch(
+        "/api/pi/payments/complete",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            paymentId,
+            txid,
+            orderId,
+          }),
+        }
+      );
+
+    const data =
+      await response
+        .json()
+        .catch(() => null);
+
+    if (!response.ok) {
+      console.error(
+        "Pi completion error:",
+        data
+      );
+
+      throw new Error(
+        data?.message ||
+          "Pi payment completion failed."
+      );
+    }
+
+    if (data?.success !== true) {
+      throw new Error(
+        data?.message ||
+          "Pi payment could not be verified."
+      );
+    }
+
+    console.log(
+      "✅ Pi payment completed:",
+      data
+    );
+
+    return data;
+  }
+
+  /* =====================================================
+     REAL PI PAYMENT
+  ===================================================== */
+
+  async function handleCheckout() {
+    if (loading) {
+      return;
+    }
+
+    if (cartItems.length === 0) {
+      alert(
+        "Your cart is empty."
+      );
+      return;
+    }
+
+    /*
+     * Pi authentication must be completed
+     * before a payment can be created.
+     */
+    if (!isAuthenticated) {
+      alert(
+        piAuthError ||
+          authMessage ||
+          "Pi Network authentication is not ready yet. Please wait and try again."
+      );
+      return;
+    }
+
+    if (
+      hasError ||
+      typeof window ===
+        "undefined" ||
+      typeof window.Pi ===
+        "undefined"
+    ) {
+      alert(
+        "Pi Network payment is not available here. Please open Tororo PiMall Obzolende in the Pi Browser or your Pi App environment."
+      );
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      /* -----------------------------------------------
+         Make sure Pi SDK is initialized
+      ------------------------------------------------ */
+
+      await window.Pi.init({
+        version: "2.0",
+        sandbox: true,
+      });
+
+      /* -----------------------------------------------
+         Create PENDING order on our server
+      ------------------------------------------------ */
+
+      const order =
+        await createPendingOrder();
+
+      console.log(
+        "✅ Pending order:",
+        order
+      );
+
+      const orderId =
+        order.orderId;
+
+      const orderNumber =
+        order.orderNumber ||
+        orderId;
+
+      const amountPi =
+        Number(order.totalPi);
+
+      if (
+        !Number.isFinite(
+          amountPi
+        ) ||
+        amountPi <= 0
+      ) {
+        throw new Error(
+          "Invalid Pi payment amount returned by the server."
+        );
+      }
+
+      /* -----------------------------------------------
+         REAL PI PAYMENT
+      ------------------------------------------------ */
+
+      console.log(
+        "Starting Pi payment:",
+        {
+          amountPi,
+          orderId,
+          orderNumber,
+        }
+      );
+
+      window.Pi.createPayment(
+        {
+          amount: amountPi,
+
+          memo:
+            `Tororo PiMall Order ${orderNumber}`,
+
+          metadata: {
+            orderId,
+            orderNumber,
+            platform:
+              "Tororo PiMall Obzolende",
+          },
+        },
+
+        {
+          /* ==========================================
+             PI SERVER APPROVAL
+          ========================================== */
+
+          onReadyForServerApproval:
+            async (
+              paymentId: string
+            ) => {
+              try {
+                await approvePiPayment(
+                  paymentId
+                );
+              } catch (error) {
+                console.error(
+                  "Approval callback error:",
+                  error
+                );
+
+                alert(
+                  error instanceof
+                    Error
+                    ? error.message
+                    : "Pi payment approval failed."
+                );
+
+                setLoading(false);
+              }
+            },
+
+          /* ==========================================
+             PI SERVER COMPLETION
+          ========================================== */
+
+          onReadyForServerCompletion:
+            async (
+              paymentId: string,
+              txid: string
+            ) => {
+              try {
+                const result =
+                  await completePiPayment(
+                    paymentId,
+                    txid,
+                    orderId
+                  );
+
+                alert(
+                  "Pi payment successful. Your order has been confirmed."
+                );
+
+                window.location.href =
+                  `/order/${result.orderId || orderId}`;
+              } catch (error) {
+                console.error(
+                  "Completion callback error:",
+                  error
+                );
+
+                alert(
+                  error instanceof
+                    Error
+                    ? error.message
+                    : "Pi payment completion failed."
+                );
+
+                setLoading(false);
+              }
+            },
+                      /* ==========================================
+             USER CANCELLED PAYMENT
+          ========================================== */
+
+          onCancel:
+            async (
+              paymentId: string
+            ) => {
+              console.log(
+                "Pi payment cancelled:",
+                paymentId
+              );
+
+              setLoading(false);
+
+              alert(
+                "Pi payment was cancelled. Your order remains pending and no stock was deducted."
+              );
+            },
+
+          /* ==========================================
+             PI PAYMENT ERROR
+          ========================================== */
+
+          onError:
+            async (
+              error: Error,
+              payment?: any
+            ) => {
+              console.error(
+                "Pi payment error:",
+                error,
+                payment
+              );
+
+              setLoading(false);
+
+              alert(
+                error?.message ||
+                  "Pi payment failed. Please try again."
+              );
+            },
+        }
+      );
+    } catch (error) {
+      console.error(
+        "Checkout error:",
+        error
+      );
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Unable to start Pi payment."
+      );
+
+      setLoading(false);
+    }
+  }
+
+  /* =====================================================
+     CHECKOUT PAGE
+  ===================================================== */
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link href="/cart" className="flex items-center space-x-2">
-              <ArrowLeft className="w-5 h-5" />
-              <span className="font-medium">Back to Cart</span>
-            </Link>
-            <h1 className="text-xl font-bold">Checkout</h1>
-          </div>
+    <main className="min-h-screen bg-background">
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8">
+          <Link
+            href="/cart"
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Cart
+          </Link>
         </div>
-      </header>
 
-      <div className="container mx-auto px-4 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Checkout Form */}
-          <div className="space-y-6">
-            {/* Shipping Information */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold">
+            Checkout
+          </h1>
+
+          <p className="mt-2 text-muted-foreground">
+            Complete your order and pay securely with Pi.
+          </p>
+        </div>
+
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
             <Card>
               <CardHeader>
-                <CardTitle>Shipping Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="firstName">First Name</Label>
-                    <Input id="firstName" placeholder="John" />
-                  </div>
-                  <div>
-                    <Label htmlFor="lastName">Last Name</Label>
-                    <Input id="lastName" placeholder="Doe" />
-                  </div>
-                </div>
-
-                <div>
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="john@example.com" />
-                </div>
-
-                <div>
-                  <Label htmlFor="address">Address</Label>
-                  <Input id="address" placeholder="123 Main Street" />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <Label htmlFor="city">City</Label>
-                    <Input id="city" placeholder="New York" />
-                  </div>
-                  <div>
-                    <Label htmlFor="state">State</Label>
-                    <Input id="state" placeholder="NY" />
-                  </div>
-                  <div>
-                    <Label htmlFor="zip">ZIP Code</Label>
-                    <Input id="zip" placeholder="10001" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Pi Payment */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <div className="w-6 h-6 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full flex items-center justify-center">
-                    <span className="text-white text-sm font-bold">π</span>
-                  </div>
-                  <span>Pi Payment</span>
+                <CardTitle>
+                  Payment Information
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-                  <div className="flex items-center space-x-2 mb-2">
-                    <Shield className="w-5 h-5 text-purple-600" />
-                    <span className="font-medium text-purple-900">Secure Pi Network Payment</span>
+
+              <CardContent className="space-y-6">
+                <div className="flex items-center gap-3 rounded-lg border p-4">
+                  <CreditCard className="h-5 w-5" />
+
+                  <div>
+                    <p className="font-medium">
+                      Pi Network Payment
+                    </p>
+
+                    <p className="text-sm text-muted-foreground">
+                      Pay securely using Pi.
+                    </p>
                   </div>
-                  <p className="text-sm text-purple-700">
-                    Your payment will be processed securely through the Pi Network. No traditional banking required.
-                  </p>
                 </div>
 
-                <div>
-                  <Label htmlFor="piWallet">Pi Wallet Address</Label>
-                  <Input id="piWallet" placeholder="Enter your Pi wallet address" />
+                <div className="grid gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="name">
+                      Full Name
+                    </Label>
+
+                    <Input
+                      id="name"
+                      placeholder="Enter your full name"
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="phone">
+                      Phone Number
+                    </Label>
+
+                    <Input
+                      id="phone"
+                      placeholder="Enter your phone number"
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="address">
+                      Delivery Address
+                    </Label>
+
+                    <Input
+                      id="address"
+                      placeholder="Enter your delivery address"
+                    />
+                  </div>
                 </div>
 
-                <div className="flex items-center space-x-2 p-3 bg-green-50 border border-green-200 rounded-lg">
-                  <CheckCircle className="w-5 h-5 text-green-600" />
-                  <span className="text-sm text-green-700">Pi Network connection verified</span>
+                <div className="flex items-start gap-3 rounded-lg border p-4">
+                  <Shield className="mt-0.5 h-5 w-5" />
+
+                  <div>
+                    <p className="font-medium">
+                      Secure Pi Payment
+                    </p>
+
+                    <p className="text-sm text-muted-foreground">
+                      Your payment is processed through the Pi Network payment system.
+                    </p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Order Summary */}
           <div>
-            <Card className="sticky top-24">
+            <Card>
               <CardHeader>
-                <CardTitle>Order Summary</CardTitle>
+                <CardTitle>
+                  Order Summary
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4"> 
-                <div className="space-y-3">       
 
-  {cartItems.map((item: any) => (
+              <CardContent className="space-y-4">
+                {cartItems.map(
+                  (item: any) => (
+                    <div
+                      key={
+                        item.id ||
+                        item.productId
+                      }
+                      className="flex justify-between gap-4"
+                    >
+                      <div>
+                        <p className="font-medium">
+                          {item.product?.name ||
+                            "Product"}
+                        </p>
 
-    <div
-      key={item.id}
-      className="flex justify-between"
-    >
+                        <p className="text-sm text-muted-foreground">
+                          Qty:{" "}
+                          {item.quantity}
+                        </p>
+                      </div>
 
-      <span>
-        {item.product.name} × {item.quantity}
-      </span>
+                      <p className="font-medium">
+                        {(
+                          Number(
+                            item.product?.piPrice ??
+                              item.product?.price ??
+                              0
+                          ) *
+                          item.quantity
+                        ).toFixed(2)}{" "}
+                        Pi
+                      </p>
+                    </div>
+                  )
+                )}
 
-      <div className="flex items-center space-x-1">
+                <Separator />
 
-        <span className="text-purple-600">
-          π
-        </span>
+                <div className="flex justify-between">
+                  <span>
+                    Subtotal
+                  </span>
 
-        <span>
-          {(
-            Number(item.product.piPrice ?? item.product.price) *
-            item.quantity
-          ).toFixed(2)}
-        </span>
+                  <span>
+                    {subtotal.toFixed(2)} Pi
+                  </span>
+                </div>
 
-      </div>
+                <div className="flex justify-between">
+                  <span>
+                    Shipping
+                  </span>
 
-    </div>
+                  <span>
+                    {shipping.toFixed(2)} Pi
+                  </span>
+                </div>
 
-  ))}
+                <Separator />
 
-  <Separator />
+                <div className="flex justify-between text-lg font-bold">
+                  <span>
+                    Total
+                  </span>
 
-  <div className="flex justify-between">
+                  <span>
+                    {total.toFixed(2)} Pi
+                  </span>
+                </div>
 
-    <span>Subtotal</span>
-
-    <div className="flex items-center space-x-1">
-
-      <span className="text-purple-600">π</span>
-
-      <span>{subtotal.toFixed(2)}</span>
-
-    </div>
-
-  </div>
-
-  <div className="flex justify-between">
-
-    <span>Shipping</span>
-
-    <div className="flex items-center space-x-1">
-
-      <span className="text-purple-600">π</span>
-
-      <span>{shipping.toFixed(2)}</span>
-
-    </div>
-
-  </div>
-
-  <Separator />
-
-  <div className="flex justify-between text-lg font-semibold">
-
-    <span>Total</span>
-
-    <div className="flex items-center space-x-1">
-
-      <span className="text-purple-600 text-xl">
-        π
-      </span>
-
-      <span>{total.toFixed(2)}</span>
-
-    </div>
-
-  </div>
-
-</div>
-               <Button
-  onClick={handleCheckout}
-  disabled={loading}
-  className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700"
->
-                  <CreditCard className="w-4 h-4 mr-2" />
-{loading ? "Creating Order..." : "Pay with Pi Coins"}
+                <Button
+                  className="w-full"
+                  size="lg"
+                  disabled={
+                    loading ||
+                    cartItems.length === 0 ||
+                    !isAuthenticated ||
+                    hasError
+                  }
+                  onClick={
+                    handleCheckout
+                  }
+                >
+                  {loading ? (
+                    "Processing Pi Payment..."
+                  ) : !isAuthenticated ? (
+                    authMessage ||
+                    "Connecting to Pi..."
+                  ) : (
+                    <>
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                      Pay with Pi
+                    </>
+                  )}
                 </Button>
 
-                <div className="text-center space-y-2">
-                  <p className="text-sm text-gray-600">Powered by Pi Network</p>
-                  <p className="text-xs text-gray-500">Your payment is secured by blockchain technology</p>
-                </div>
+                {hasError && (
+                  <p className="text-sm text-destructive">
+                    {piAuthError ||
+                      "Pi Network authentication is not ready."}
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>
         </div>
       </div>
-    </div>
-  )
+    </main>
+  );
 }

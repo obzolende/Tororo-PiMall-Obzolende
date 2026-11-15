@@ -53,18 +53,22 @@ export default function AdminPage() {
               <Store className="w-10 h-10 text-orange-600 mb-3" />
               <h2 className="text-xl font-bold mb-2">Sellers</h2>
               <p>Registered Sellers: 0</p>
-              <Button className="mt-4 w-full">
-                Manage Sellers
-              </Button>
+              <Link href="/admin/businesses">
+  <Button className="mt-4 w-full">
+    Manage Sellers
+  </Button>
+</Link>
             </div>
 
             <div className="bg-green-50 rounded-xl p-6 border">
               <Package className="w-10 h-10 text-green-600 mb-3" />
               <h2 className="text-xl font-bold mb-2">Products</h2>
               <p>Products Listed: 0</p>
-              <Button className="mt-4 w-full">
-                Manage Products
-              </Button>
+              <Link href="/admin/products">
+  <Button className="mt-4 w-full">
+    Manage Products
+  </Button>
+</Link>
             </div>
 
             <div className="bg-yellow-50 rounded-xl p-6 border">

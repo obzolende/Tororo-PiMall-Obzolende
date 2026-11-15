@@ -1,3 +1,4 @@
+
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
@@ -10,6 +11,36 @@ export const authOptions: NextAuthOptions = {
 
   session: {
     strategy: "jwt",
+  },
+
+  cookies: {
+    sessionToken: {
+      name: "__Secure-next-auth.session-token",
+      options: {
+        httpOnly: true,
+        sameSite: "none",
+        path: "/",
+        secure: true,
+      },
+    },
+    csrfToken: {
+      name: "__Host-next-auth.csrf-token",
+      options: {
+        httpOnly: true,
+        sameSite: "none",
+        path: "/",
+        secure: true,
+      },
+    },
+    callbackUrl: {
+      name: "__Secure-next-auth.callback-url",
+      options: {
+        httpOnly: true,
+        sameSite: "none",
+        path: "/",
+        secure: true,
+      },
+    },
   },
 
   pages: {
@@ -26,7 +57,6 @@ export const authOptions: NextAuthOptions = {
           label: "Username or Email",
           type: "text",
         },
-
         password: {
           label: "Password",
           type: "password",
@@ -34,22 +64,15 @@ export const authOptions: NextAuthOptions = {
       },
 
       async authorize(credentials) {
-        if (
-          !credentials?.username ||
-          !credentials?.password
-        ) {
+        if (!credentials?.username || !credentials?.password) {
           return null;
         }
 
         const user = await prisma.user.findFirst({
           where: {
             OR: [
-              {
-                username: credentials.username,
-              },
-              {
-                email: credentials.username,
-              },
+              { username: credentials.username },
+              { email: credentials.username },
             ],
           },
         });
@@ -66,7 +89,8 @@ export const authOptions: NextAuthOptions = {
         if (!passwordMatches) {
           return null;
         }
-                return {
+
+        return {
           id: user.id,
           name: `${user.firstName} ${user.lastName}`,
           email: user.email,
@@ -95,7 +119,8 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
   },
-    secret: process.env.NEXTAUTH_SECRET,
+
+  secret: process.env.NEXTAUTH_SECRET,
 
   debug: false,
 };

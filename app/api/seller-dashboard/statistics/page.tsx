@@ -27,7 +27,7 @@ export default function CreateProductPage() {
     setLoading(true);
 
     try {
-              const response = await fetch(
+      const response = await fetch(
         "/api/seller-center/products/create",
         {
           method: "POST",
@@ -39,14 +39,24 @@ export default function CreateProductPage() {
       );
 
       if (!response.ok) {
-        throw new Error("Failed to create product.");
+        throw new Error(
+          "Failed to create product."
+        );
       }
 
-      router.push("/seller-center/products");
+      router.push(
+        "/seller-center/products"
+      );
+            router.push(
+        "/seller-center/products"
+      );
 
     } catch (error) {
       console.error(error);
-      alert("Unable to create product.");
+
+      alert(
+        "Unable to create product."
+      );
     } finally {
       setLoading(false);
     }
@@ -64,12 +74,16 @@ export default function CreateProductPage() {
         <form
           onSubmit={handleSubmit}
           className="space-y-6"
-        ></form>
-                  <Input
+        >
+
+          <Input
             placeholder="Product Name"
             value={form.name}
             onChange={(e) =>
-              setForm({ ...form, name: e.target.value })
+              setForm({
+                ...form,
+                name: e.target.value,
+              })
             }
             required
           />
@@ -123,8 +137,7 @@ export default function CreateProductPage() {
             }
             required
           />
-
-          <Button
+                    <Button
             type="submit"
             className="w-full"
             disabled={loading}

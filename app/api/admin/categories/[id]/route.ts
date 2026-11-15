@@ -43,7 +43,7 @@ export async function PUT(
 
     const body = await request.json();
 
-    const { name, description, imageUrl, active } = body;
+    const { name, description, active } = body;
 
     const category = await prisma.category.update({
       where: {
@@ -52,7 +52,6 @@ export async function PUT(
       data: {
         name,
         description,
-        imageUrl,
         active,
       },
     });

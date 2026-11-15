@@ -1,13 +1,43 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-const USER_ID = "cmrjmac3b0000v3qkg7kp471q";
-
 export async function GET() {
   try {
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user?.email) {
+      return NextResponse.json(
+        {
+          message: "Unauthorized",
+        },
+        {
+          status: 401,
+        }
+      );
+    }
+
+    const user = await prisma.user.findUnique({
+      where: {
+        email: session.user.email,
+      },
+    });
+
+    if (!user) {
+      return NextResponse.json(
+        {
+          message: "User not found.",
+        },
+        {
+          status: 404,
+        }
+      );
+    }
+
     const orders = await prisma.order.findMany({
       where: {
-        userId: USER_ID,
+        userId: user.id,
       },
       orderBy: {
         createdAt: "desc",
@@ -22,9 +52,8 @@ export async function GET() {
     });
 
     return NextResponse.json(orders);
-
   } catch (error) {
-    console.error(error);
+    console.error("Orders API Error:", error);
 
     return NextResponse.json(
       {

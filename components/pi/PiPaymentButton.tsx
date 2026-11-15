@@ -2,13 +2,9 @@
 
 import { useState } from "react";
 import { CreditCard } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
-import {
-  initializePi,
-  createPiPayment,
-  completePiPayment,
-} from "@/lib/pi";
+import { Button } from "@/components/ui/button";
+import { usePiAuth } from "@/contexts/pi-auth-context";
 
 interface PiPaymentButtonProps {
   orderId: string;
@@ -25,43 +21,173 @@ export default function PiPaymentButton({
 }: PiPaymentButtonProps) {
   const [loading, setLoading] = useState(false);
 
+  const { isAuthenticated } = usePiAuth();
+
   async function handlePayment() {
+    if (loading) return;
+
+    if (!isAuthenticated) {
+      alert("Please login with Pi Network first.");
+      return;
+    }
+
+    if (
+      typeof window === "undefined" ||
+      typeof window.Pi === "undefined"
+    ) {
+      alert(
+        "Pi Network payment is not available here. Please open Tororo PiMall Obzolende in the Pi Browser or your Pi App environment."
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const initialized = await initializePi();
-
-      if (!initialized) {
-        alert("Pi SDK is not available.");
-        return;
-      }
-
-      const payment = await createPiPayment({
-        amount,
-        memo,
-        metadata: {
-          orderId,
-        },
+      await window.Pi.init({
+        version: "2.0",
+        sandbox: true,
       });
 
-      if (!payment.success || !payment.paymentId) {
-        alert(payment.message ?? "Payment failed.");
-        return;
-      }
+      window.Pi.createPayment(
+        {
+          amount,
+          memo,
+          metadata: {
+            orderId,
+            platform: "Tororo PiMall Obzolende",
+          },
+        },
+        {
+          onReadyForServerApproval: async (
+            paymentId: string
+          ) => {
+            try {
+              const response = await fetch(
+                "/api/pi/payments/approve",
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    paymentId,
+                  }),
+                }
+              );
 
-      await completePiPayment(
-        payment.paymentId,
-        payment.txid ?? ""
+              if (!response.ok) {
+                throw new Error(
+                  "Pi payment approval failed."
+                );
+              }
+            } catch (error) {
+              console.error(
+                "Payment approval error:",
+                error
+              );
+
+              alert(
+                error instanceof Error
+                  ? error.message
+                  : "Payment approval failed."
+              );
+
+              setLoading(false);
+            }
+          },
+
+          onReadyForServerCompletion: async (
+            paymentId: string,
+            txid: string
+          ) => {
+            try {
+              const response = await fetch(
+                "/api/pi/payments/complete",
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    paymentId,
+                    txid,
+                    orderId,
+                  }),
+                }
+              );
+
+              const data = await response.json();
+
+              if (!response.ok) {
+                throw new Error(
+                  data?.message ||
+                    "Pi payment completion failed."
+                );
+              }
+
+              alert(
+                "Payment confirmed successfully."
+              );
+
+              onSuccess?.();
+            } catch (error) {
+              console.error(
+                "Payment completion error:",
+                error
+              );
+
+              alert(
+                error instanceof Error
+                  ? error.message
+                  : "Payment completion failed."
+              );
+            } finally {
+              setLoading(false);
+            }
+          },
+
+          onCancel: async (paymentId: string) => {
+            console.log(
+              "Pi payment cancelled:",
+              paymentId
+            );
+
+            setLoading(false);
+
+            alert(
+              "Payment cancelled. Your order remains pending."
+            );
+          },
+
+          onError: async (
+            error: Error,
+            payment?: any
+          ) => {
+            console.error(
+              "Pi payment error:",
+              error,
+              payment
+            );
+
+            setLoading(false);
+
+            alert(
+              error?.message ||
+                "Pi payment failed. Please try again."
+            );
+          },
+        }
+      );
+    } catch (error) {
+      console.error("Payment initialization error:", error);
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Unable to start Pi payment."
       );
 
-      alert("Payment completed successfully.");
-
-      onSuccess?.();
-
-    } catch (error) {
-      console.error(error);
-      alert("Unable to complete payment.");
-    } finally {
       setLoading(false);
     }
   }
@@ -70,7 +196,7 @@ export default function PiPaymentButton({
     <Button
       onClick={handlePayment}
       disabled={loading}
-      className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700"
+      className="w-full"
     >
       <CreditCard className="w-4 h-4 mr-2" />
 

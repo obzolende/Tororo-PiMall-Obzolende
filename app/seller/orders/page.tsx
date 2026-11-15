@@ -162,11 +162,12 @@ export default function SellerOrdersPage() {
         </td>
 
         <td className="p-4">
-          <Button variant="outline" size="sm">
-            View
-          </Button>
-        </td>
-
+  <Link href={`/seller/orders/${order.id}`}>
+    <Button variant="outline" size="sm">
+      View
+    </Button>
+  </Link>
+</td>
       </tr>
 
     ))

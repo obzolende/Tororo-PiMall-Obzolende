@@ -89,7 +89,7 @@ export default function SellerDashboardPage() {
   Total Products: {statistics?.products ?? 0}
 </p>
 
-            <Link href="/seller-center/products">
+            <Link href="/seller/products">
               <Button className="mt-4 w-full">
                 View Products
               </Button>
@@ -103,7 +103,7 @@ export default function SellerDashboardPage() {
   Total Orders: {statistics?.orders ?? 0}
 </p>
 
-            <Link href="/seller-center/orders">
+            <Link href="/seller/orders">
               <Button className="mt-4 w-full">
                 View Orders
               </Button>

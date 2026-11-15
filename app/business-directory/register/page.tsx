@@ -70,7 +70,7 @@ export default function RegisterBusinessPage() {
 
     alert("Business registered successfully.");
 
-    router.push("/dashboard");
+   router.push("/seller-center/my-businesses");
   }
 
   return (

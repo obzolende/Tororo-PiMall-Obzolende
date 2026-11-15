@@ -143,3 +143,43 @@ export async function DELETE(
     );
   }
 }
+export async function PATCH(
+  request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const { id } = await context.params;
+
+    const body = await request.json();
+
+    const verified = body.verified === true;
+
+    const business = await prisma.business.update({
+      where: {
+        id,
+      },
+      data: {
+        verified,
+        status: verified ? "ACTIVE" : "PENDING",
+      },
+    });
+
+    return NextResponse.json({
+      message: verified
+        ? "Business verified successfully."
+        : "Business verification removed.",
+      business,
+    });
+  } catch (error) {
+    console.error("PATCH Business Verification Error:", error);
+
+    return NextResponse.json(
+      {
+        message: "Unable to update business verification.",
+      },
+      {
+        status: 500,
+      }
+    );
+  }
+}

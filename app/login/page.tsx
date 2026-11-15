@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
 import Link from "next/link";
+
+import { signIn } from "next-auth/react";
 
 import {
   ArrowLeft,
@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export default function LoginPage() {
-  const router = useRouter();
-
   const [loading, setLoading] = useState(false);
 
   const [form, setForm] = useState({
@@ -41,22 +42,71 @@ export default function LoginPage() {
   ) {
     e.preventDefault();
 
-    setLoading(true);
-
-    const result = await signIn("credentials", {
-      redirect: false,
-      username: form.username,
-      password: form.password,
-    });
-
-    setLoading(false);
-
-    if (result?.error) {
-      alert("Invalid username/email or password.");
+    if (loading) {
       return;
     }
 
-    router.push("/dashboard");
+    setLoading(true);
+
+    try {
+     const result = await signIn("credentials", {
+        redirect: false,
+        username: form.username.trim(),
+        password: form.password,
+      });
+
+      if (result?.error) {
+        setLoading(false);
+        alert("Invalid username/email or password.");
+        return;
+      } 
+
+     
+/*
+ * Login succeeded. Use the role returned by the
+ * authenticated session to choose the destination.
+ */
+
+let session: any = null;
+
+for (let attempt = 0; attempt < 5; attempt++) {
+  const response = await fetch("/api/auth/session", {
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  session = await response.json();
+
+  if (session?.user?.role) {
+    break;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 500));
+}
+
+const role = session?.user?.role;
+
+if (role === "SELLER") {
+  window.location.href = "/seller-center";
+} else if (role === "ADMIN" || role === "SUPER_ADMIN") {
+  window.location.href = "/admin";
+} else if (role === "EMPLOYEE") {
+  window.location.href = "/employee";
+} else if (role === "BUYER") {
+  window.location.href = "/dashboard";
+} else {
+  setLoading(false);
+  alert("Your login succeeded, but your account role could not be identified. Please try again.");
+}
+    } catch (error) {
+      console.error("Login error:", error);
+
+      setLoading(false);
+
+      alert(
+        "Unable to complete login. Please try again."
+      );
+    }
   }
 
   return (
@@ -78,7 +128,6 @@ export default function LoginPage() {
             <CardContent className="p-8">
 
               <div className="mb-8 text-center">
-
                 <LogIn className="mx-auto mb-4 h-16 w-16 text-blue-600" />
 
                 <h1 className="text-3xl font-bold">
@@ -88,20 +137,23 @@ export default function LoginPage() {
                 <p className="mt-2 text-gray-600">
                   Welcome to Tororo PiMall Obzolende
                 </p>
-
               </div>
 
               <form
                 onSubmit={handleSubmit}
                 className="space-y-5"
               >
-                                <div>
-                  <Label>Username or Email</Label>
+
+                <div>
+                  <Label htmlFor="username">
+                    Username or Email
+                  </Label>
 
                   <div className="relative mt-2">
                     <User className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
 
                     <Input
+                      id="username"
                       name="username"
                       value={form.username}
                       onChange={handleChange}
@@ -114,12 +166,15 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <Label>Password</Label>
+                  <Label htmlFor="password">
+                    Password
+                  </Label>
 
                   <div className="relative mt-2">
                     <Lock className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
 
                     <Input
+                      id="password"
                       type="password"
                       name="password"
                       value={form.password}
@@ -131,12 +186,15 @@ export default function LoginPage() {
                     />
                   </div>
                 </div>
-                                <Button
+
+                <Button
                   type="submit"
                   disabled={loading}
                   className="w-full"
                 >
-                  {loading ? "Signing In..." : "Login"}
+                  {loading
+                    ? "Signing In..."
+                    : "Login"}
                 </Button>
 
                 <div className="text-center">
@@ -152,6 +210,7 @@ export default function LoginPage() {
                   <span className="text-gray-600">
                     Don't have an account?
                   </span>{" "}
+
                   <Link
                     href="/register"
                     className="text-blue-600 hover:underline"
@@ -161,11 +220,9 @@ export default function LoginPage() {
                 </div>
 
               </form>
-
             </CardContent>
           </Card>
-        </div>
-
+        </div>  
       </div>
     </div>
   );

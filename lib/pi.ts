@@ -1,4 +1,4 @@
-export interface PiPaymentRequest {
+﻿export interface PiPaymentRequest {
   amount: number;
   memo: string;
   metadata?: Record<string, any>;
@@ -11,13 +11,7 @@ export interface PiPaymentResult {
   message?: string;
 }
 
-declare global {
-  interface Window {
-    Pi?: any;
-  }
-}
-
-export async function initializePi() {
+export async function initializePi(): Promise<boolean> {
   if (typeof window === "undefined") {
     return false;
   }
@@ -28,9 +22,9 @@ export async function initializePi() {
   }
 
   try {
-    window.Pi.init({
+    await window.Pi.init({
       version: "2.0",
-      sandbox: true,
+      sandbox: false,
     });
 
     return true;
@@ -43,6 +37,13 @@ export async function initializePi() {
 export async function createPiPayment(
   payment: PiPaymentRequest
 ): Promise<PiPaymentResult> {
+  if (typeof window === "undefined") {
+    return {
+      success: false,
+      message: "Pi SDK is only available in the browser.",
+    };
+  }
+
   if (!window.Pi) {
     return {
       success: false,
@@ -51,11 +52,59 @@ export async function createPiPayment(
   }
 
   try {
-    const result = await window.Pi.createPayment({
-      amount: payment.amount,
-      memo: payment.memo,
-      metadata: payment.metadata ?? {},
+    await window.Pi.init({
+      version: "2.0",
+      sandbox: false,
     });
+  } catch (error) {
+    console.error("Pi SDK initialization failed:", error);
+    return {
+      success: false,
+      message: "Pi SDK initialization failed.",
+    };
+  }
+
+  try {
+    const result = await window.Pi.createPayment(
+      {
+        amount: payment.amount,
+        memo: payment.memo,
+        metadata: payment.metadata ?? {},
+      },
+      {
+        onReadyForServerApproval: (paymentId) => {
+          console.log(
+            "Pi payment ready for server approval:",
+            paymentId
+          );
+        },
+
+        onReadyForServerCompletion: (
+          paymentId,
+          txid
+        ) => {
+          console.log(
+            "Pi payment ready for server completion:",
+            paymentId,
+            txid
+          );
+        },
+
+        onCancel: (paymentId) => {
+          console.log(
+            "Pi payment cancelled:",
+            paymentId
+          );
+        },
+
+        onError: (error) => {
+          console.error(
+            "Pi payment error:",
+            error
+          );
+        },
+      }
+    );
 
     return {
       success: true,
@@ -63,11 +112,12 @@ export async function createPiPayment(
       txid: result.transaction?.txid,
     };
   } catch (error: any) {
-    console.error(error);
+    console.error("Pi payment failed:", error);
 
     return {
       success: false,
-      message: error?.message ?? "Pi payment failed.",
+      message:
+        error?.message ?? "Pi payment failed.",
     };
   }
 }

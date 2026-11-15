@@ -83,3 +83,32 @@ export async function POST(request: Request) {
     );
   }
 }
+export async function GET() {
+  try {
+    const businesses = await prisma.business.findMany({
+      where: {
+        active: true,
+        verified: true,
+      },
+      include: {
+        address: true,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    return NextResponse.json(businesses);
+  } catch (error) {
+    console.error("Business Directory API Error:", error);
+
+    return NextResponse.json(
+      {
+        message: "Unable to load businesses.",
+      },
+      {
+        status: 500,
+      }
+    );
+  }
+}

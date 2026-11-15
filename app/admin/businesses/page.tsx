@@ -164,22 +164,65 @@ export default function BusinessesPage() {
 
                     <td className="border p-3">
                       <div className="flex justify-center gap-2">
-                        <Link
-                          href={`/admin/businesses/${business.id}/edit`}
-                          className="bg-yellow-500 text-white px-3 py-1 rounded hover:bg-yellow-600"
-                        >
-                          Edit
-                        </Link>
 
-                        <button
-                          onClick={() =>
-                            deleteBusiness(business.id)
-                          }
-                          className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
-                        >
-                          Delete
-                        </button>
-                      </div>
+  <Link
+    href={`/admin/businesses/${business.id}/edit`}
+    className="bg-yellow-500 text-white px-3 py-1 rounded hover:bg-yellow-600"
+  >
+    Edit
+  </Link>
+
+  {!business.verified && (
+    <button
+      onClick={async () => {
+        const confirmed = window.confirm(
+          "Verify this business?"
+        );
+
+        if (!confirmed) return;
+
+        try {
+          const response = await fetch(
+            `/api/admin/businesses/${business.id}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                verified: true,
+              }),
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error(
+              "Failed to verify business."
+            );
+          }
+
+          fetchBusinesses();
+        } catch (error) {
+          console.error(error);
+          alert("Unable to verify business.");
+        }
+      }}
+      className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
+    >
+      Verify
+    </button>
+  )}
+
+  <button
+    onClick={() =>
+      deleteBusiness(business.id)
+    }
+    className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
+  >
+    Delete
+  </button>
+
+</div>
                     </td>
                   </tr>
                 ))
