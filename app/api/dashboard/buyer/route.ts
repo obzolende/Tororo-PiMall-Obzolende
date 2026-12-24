@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 
@@ -36,6 +37,24 @@ export async function GET() {
       );
     }
 
+    // Count orders that have progressed beyond pending.
+    const paidStatuses = [
+      "CONFIRMED",
+      "PROCESSING",
+      "SHIPPED",
+      "DELIVERED",
+    ];
+
+    const eligibleOrders = user.orders.filter((order) =>
+      paidStatuses.includes(order.status)
+    );
+
+    // Add the Pi value of eligible orders.
+    const totalSpentPi = eligibleOrders.reduce(
+      (total, order) => total + Number(order.totalPi),
+      0
+    );
+
     return NextResponse.json({
       id: user.id,
       firstName: user.firstName,
@@ -53,6 +72,7 @@ export async function GET() {
       statistics: {
         walletBalance: user.wallet?.balance ?? 0,
         totalOrders: user.orders.length,
+        totalSpentPi,
         wishlistItems: user.wishlists.length,
         notifications: user.notifications.length,
         businesses: user.businesses.length,
@@ -60,7 +80,7 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error(error);
+    console.error("Buyer dashboard error:", error);
 
     return NextResponse.json(
       { message: "Internal server error." },

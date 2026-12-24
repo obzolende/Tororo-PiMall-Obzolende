@@ -53,7 +53,7 @@ export async function GET(
             product: true,
           },
         },
-        escrow: true,
+     escrows: true,
       },
     });
 

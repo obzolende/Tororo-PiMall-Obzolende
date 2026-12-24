@@ -493,24 +493,23 @@ export default function CheckoutPage() {
              PI PAYMENT ERROR
           ========================================== */
 
-          onError:
-            async (
-              error: Error,
-              payment?: any
-            ) => {
-              console.error(
-                "Pi payment error:",
-                error,
-                payment
-              );
+          onError: async (
+            error: Error,
+            payment?: any
+          ) => {
+            console.error(
+              "Pi payment error:",
+              error,
+              payment
+            );
 
-              setLoading(false);
+            setLoading(false);
 
-              alert(
-                error?.message ||
-                  "Pi payment failed. Please try again."
-              );
-            },
+            alert(
+              error?.message ||
+                "Pi payment failed. Please try again."
+            );
+          },
         }
       );
     } catch (error) {
@@ -528,6 +527,7 @@ export default function CheckoutPage() {
       setLoading(false);
     }
   }
+
 
   /* =====================================================
      CHECKOUT PAGE

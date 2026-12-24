@@ -1,37 +1,57 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import {
+  UserRole,
+  UserStatus,
+  BusinessStatus,
+} from "@prisma/client";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function GET() {
-  try {
-    const session = await getServerSession(authOptions);
+async function getActiveSeller() {
+  const session = await getServerSession(authOptions);
+  const userId = (session?.user as { id?: string } | undefined)?.id;
 
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+  if (!userId) {
+    return null;
+  }
 
-    const user = await prisma.user.findUnique({
-      where: {
-        email: session.user.email,
-      },
-      include: {
-        businesses: {
-          select: {
-            id: true,
-          },
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      businesses: {
+        select: {
+          id: true,
+          name: true,
+          active: true,
+          verified: true,
+          status: true,
         },
       },
-    });
+    },
+  });
+
+  if (
+    !user ||
+    user.role !== UserRole.SELLER ||
+    user.status !== UserStatus.ACTIVE
+  ) {
+    return null;
+  }
+
+  return user;
+}
+
+export async function GET() {
+  try {
+    const user = await getActiveSeller();
 
     if (!user) {
       return NextResponse.json(
-        { message: "User not found." },
-        { status: 404 }
+        { message: "Active seller access required." },
+        { status: 403 }
       );
     }
 
@@ -69,42 +89,29 @@ export async function GET() {
     console.error("Seller Products GET Error:", error);
 
     return NextResponse.json(
-      {
-        message: "Unable to load seller products.",
-      },
-      {
-        status: 500,
-      }
+      { message: "Unable to load seller products." },
+      { status: 500 }
     );
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
-
-    const user = await prisma.user.findUnique({
-      where: {
-        email: session.user.email,
-      },
-      include: {
-        businesses: true,
-      },
-    });
+    const user = await getActiveSeller();
 
     if (!user) {
       return NextResponse.json(
-        { message: "User not found." },
-        { status: 404 }
+        { message: "Active seller access required." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { message: "Invalid product information." },
+        { status: 400 }
       );
     }
 
@@ -114,9 +121,20 @@ export async function POST(request: Request) {
 
     if (!business) {
       return NextResponse.json(
+        { message: "Business not found or does not belong to you." },
+        { status: 403 }
+      );
+    }
+
+    if (
+      business.status !== BusinessStatus.ACTIVE ||
+      !business.active ||
+      !business.verified
+    ) {
+      return NextResponse.json(
         {
           message:
-            "Business not found or does not belong to you.",
+            "Your business must be approved and active before you can create products.",
         },
         { status: 403 }
       );
@@ -177,12 +195,8 @@ export async function POST(request: Request) {
     console.error("Seller Products POST Error:", error);
 
     return NextResponse.json(
-      {
-        message: "Unable to create product.",
-      },
-      {
-        status: 500,
-      }
+      { message: "Unable to create product." },
+      { status: 500 }
     );
   }
 }

@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -15,13 +17,19 @@ export default function CreateProductPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
 
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+
   const [form, setForm] = useState({
     name: "",
     description: "",
+    sku: "",
+    featured: false,
     categoryId: "",
     price: "",
     piPrice: "",
@@ -32,13 +40,20 @@ export default function CreateProductPage() {
     loadCategories();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   async function loadCategories() {
     try {
       setCategoriesLoading(true);
       setError("");
 
       const response = await fetch("/api/categories");
-
       const data = await response.json();
 
       if (!response.ok) {
@@ -68,9 +83,70 @@ export default function CreateProductPage() {
     }
   }
 
-  async function handleSubmit(
-    e: React.FormEvent<HTMLFormElement>
-  ) {
+  function handleImageChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Please select a JPG, PNG, or WebP image.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image must not exceed 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setError("");
+    setSelectedImage(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function uploadProductImage(): Promise<string | null> {
+    if (!selectedImage) return null;
+
+    setUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedImage);
+
+      const response = await fetch(
+        "/api/seller-center/upload-image",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || "Image upload failed."
+        );
+      }
+
+      if (!data.imageUrl) {
+        throw new Error("Cloudinary did not return an image URL.");
+      }
+
+      return data.imageUrl;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!form.categoryId) {
@@ -82,6 +158,10 @@ export default function CreateProductPage() {
     setError("");
 
     try {
+      // Upload the selected image first.
+      const uploadedImageUrl = await uploadProductImage();
+
+      // Create the product using the uploaded image URL.
       const response = await fetch(
         "/api/seller-center/products/create",
         {
@@ -92,6 +172,9 @@ export default function CreateProductPage() {
           body: JSON.stringify({
             name: form.name,
             description: form.description,
+            sku: form.sku,
+            image: uploadedImageUrl,
+            featured: form.featured,
             categoryId: form.categoryId,
             price: form.price,
             piPrice: form.piPrice,
@@ -163,6 +246,28 @@ export default function CreateProductPage() {
             />
           </div>
 
+          {/* SKU */}
+          <div>
+            <label className="mb-2 block font-medium">
+              Product SKU (Optional)
+            </label>
+
+            <Input
+              placeholder="Example: TOM-TEST-001"
+              value={form.sku}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  sku: e.target.value,
+                })
+              }
+            />
+
+            <p className="mt-1 text-sm text-gray-500">
+              A unique identification code for your product.
+            </p>
+          </div>
+
           {/* Description */}
           <div>
             <label className="mb-2 block font-medium">
@@ -181,6 +286,61 @@ export default function CreateProductPage() {
               }
               required
             />
+          </div>
+
+          {/* Product Image Upload */}
+          <div>
+            <label className="mb-2 block font-medium">
+              Product Image
+            </label>
+
+            <Input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleImageChange}
+            />
+
+            <p className="mt-1 text-sm text-gray-500">
+              Select a JPG, PNG, or WebP image. Maximum size: 5 MB.
+            </p>
+
+            {previewUrl && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-medium">
+                  Image Preview
+                </p>
+
+                <img
+                  src={previewUrl}
+                  alt="Selected product preview"
+                  className="h-48 w-48 rounded-lg border object-cover"
+                />
+
+                <p className="mt-2 text-sm text-gray-600">
+                  {selectedImage?.name}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Featured Product */}
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              id="featured"
+              checked={form.featured}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  featured: e.target.checked,
+                })
+              }
+              className="h-4 w-4"
+            />
+
+            <label htmlFor="featured" className="font-medium">
+              Feature this product on the marketplace
+            </label>
           </div>
 
           {/* Category Dropdown */}
@@ -235,6 +395,7 @@ export default function CreateProductPage() {
               <Input
                 type="number"
                 min="0"
+                step="any"
                 placeholder="10000"
                 value={form.price}
                 onChange={(e) =>
@@ -243,6 +404,7 @@ export default function CreateProductPage() {
                     price: e.target.value,
                   })
                 }
+                required
               />
             </div>
 
@@ -277,6 +439,7 @@ export default function CreateProductPage() {
             <Input
               type="number"
               min="0"
+              step="1"
               placeholder="10"
               value={form.quantity}
               onChange={(e) =>
@@ -295,13 +458,16 @@ export default function CreateProductPage() {
             className="w-full"
             disabled={
               loading ||
+              uploading ||
               categoriesLoading ||
               categories.length === 0
             }
           >
-            {loading
-              ? "Creating Product..."
-              : "Create Product"}
+            {uploading
+              ? "Uploading Image..."
+              : loading
+                ? "Creating Product..."
+                : "Create Product"}
           </Button>
         </form>
       </div>

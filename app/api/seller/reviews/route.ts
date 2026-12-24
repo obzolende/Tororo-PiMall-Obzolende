@@ -1,5 +1,7 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { UserRole, UserStatus } from "@prisma/client";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,45 +10,50 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user?.email) {
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+
+    if (!userId) {
       return NextResponse.json(
-        {
-          message: "Unauthorized",
-        },
-        {
-          status: 401,
-        }
+        { message: "Unauthorized." },
+        { status: 401 }
       );
     }
 
     const user = await prisma.user.findUnique({
       where: {
-        email: session.user.email,
+        id: userId,
+      },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        businesses: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
       },
     });
 
     if (!user) {
       return NextResponse.json(
-        {
-          message: "User not found.",
-        },
-        {
-          status: 404,
-        }
+        { message: "User not found." },
+        { status: 404 }
       );
     }
 
-    const businesses = await prisma.business.findMany({
-      where: {
-        ownerId: user.id,
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    if (
+      user.role !== UserRole.SELLER ||
+      user.status !== UserStatus.ACTIVE
+    ) {
+      return NextResponse.json(
+        { message: "Active seller access required." },
+        { status: 403 }
+      );
+    }
 
-    const businessIds = businesses.map(
+    const businessIds = user.businesses.map(
       (business) => business.id
     );
 
@@ -93,32 +100,22 @@ export async function GET() {
     const averageRating =
       totalReviews > 0
         ? reviews.reduce(
-            (total, review) =>
-              total + review.rating,
+            (total, review) => total + review.rating,
             0
           ) / totalReviews
         : 0;
 
     return NextResponse.json({
-      averageRating: Number(
-        averageRating.toFixed(2)
-      ),
+      averageRating: Number(averageRating.toFixed(2)),
       totalReviews,
       reviews,
     });
   } catch (error) {
-    console.error(
-      "Seller Reviews API Error:",
-      error
-    );
+    console.error("Seller Reviews API Error:", error);
 
     return NextResponse.json(
-      {
-        message: "Unable to load seller reviews.",
-      },
-      {
-        status: 500,
-      }
+      { message: "Unable to load seller reviews." },
+      { status: 500 }
     );
   }
 }

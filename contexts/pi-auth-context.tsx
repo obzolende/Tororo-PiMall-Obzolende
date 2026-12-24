@@ -7,6 +7,7 @@ import React, {
   useEffect,
   type ReactNode,
 } from "react";
+
 import { useSession } from "next-auth/react";
 import { PI_NETWORK_CONFIG } from "@/lib/system-config";
 
@@ -24,6 +25,7 @@ export type LoginDTO = {
   username: string;
   credits_balance: number;
   terms_accepted: boolean;
+  walletAddress: string | null;
 };
 
 interface PiAuthResult {
@@ -31,6 +33,7 @@ interface PiAuthResult {
   user: {
     uid: string;
     username: string;
+    wallet_address?: string;
   };
 }
 
@@ -95,14 +98,28 @@ declare global {
         ) => void | Promise<void>
       ) => Promise<PiAuthResult>;
 
+      signIn: (options: {
+        clientId: string;
+        redirectUri: string;
+        scopes?: string[];
+        state?: string;
+      }) => void;
+
       createPayment: (
         paymentData: PiCreatePaymentData,
         callbacks: PiPaymentCallbacks
       ) => Promise<PiPayment>;
+
+      Wallet: {
+  getUserMigratedWalletAddresses: () => Promise<{
+    wallets: Array<{
+      publicKey: string;
+    }>;
+  }>;
+};
     };
   }
 }
-
 /* =========================================================
    CONSTANTS
 ========================================================= */
@@ -168,8 +185,10 @@ interface PiAuthContextType {
   hasError: boolean;
   piAccessToken: string | null;
   userData: LoginDTO | null;
+  walletAddress: string | null;
   error: string | null;
   reinitialize: () => Promise<void>;
+  signInWithPiOAuth: () => Promise<void>;
 }
 
 const PiAuthContext =
@@ -181,12 +200,11 @@ const PiAuthContext =
    LOAD PI SDK
 ========================================================= */
 
+
 const loadPiSDK = (): Promise<void> => {
   return new Promise((resolve, reject) => {
     if (!PI_NETWORK_CONFIG.SDK_URL) {
-      reject(
-        new Error("SDK URL is not set")
-      );
+      reject(new Error("SDK URL is not set"));
       return;
     }
 
@@ -195,61 +213,63 @@ const loadPiSDK = (): Promise<void> => {
       return;
     }
 
-    const existingScript =
-      document.querySelector(
-        `script[src="${PI_NETWORK_CONFIG.SDK_URL}"]`
-      );
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      `script[src="${PI_NETWORK_CONFIG.SDK_URL}"]`
+    );
 
-    if (existingScript) {
-      existingScript.addEventListener(
-        "load",
-        () => resolve()
-      );
+    const script = existingScript ?? document.createElement("script");
 
-      existingScript.addEventListener(
-        "error",
-        () =>
-          reject(
-            new Error(
-              "Failed to load Pi SDK script"
-            )
-          )
-      );
+    let settled = false;
 
-      return;
-    }
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      script.removeEventListener("load", handleLoad);
+      script.removeEventListener("error", handleError);
+    };
 
-    const script =
-      document.createElement("script");
+    const finish = (error?: Error) => {
+      if (settled) return;
 
-    script.src =
-      PI_NETWORK_CONFIG.SDK_URL;
+      settled = true;
+      cleanup();
 
-    script.async = true;
+      if (error) {
+        reject(error);
+        return;
+      }
 
-    script.onload = () => {
-      console.log(
-        "✅ Pi SDK script loaded successfully"
-      );
+      if (typeof window.Pi === "undefined") {
+        reject(
+          new Error("Pi SDK loaded but Pi object is unavailable.")
+        );
+        return;
+      }
 
+      console.log("Pi SDK loaded successfully");
       resolve();
     };
 
-    script.onerror = () => {
-      console.error(
-        "❌ Failed to load Pi SDK script"
-      );
+    const handleLoad = () => finish();
 
-      reject(
-        new Error(
-          "Failed to load Pi SDK script"
-        )
-      );
+   const handleError: () => void = () => {
+      finish(new Error("Failed to load Pi SDK script"));
     };
 
-    document.head.appendChild(script);
+    const timeoutId = window.setTimeout(() => {
+      finish(new Error("Pi SDK loading timed out."));
+    }, 15000);
+
+    script.addEventListener("load", handleLoad, { once: true });
+    script.addEventListener("error", handleError, { once: true });
+
+    if (!existingScript) {
+      script.src = PI_NETWORK_CONFIG.SDK_URL;
+      script.async = true;
+      document.head.appendChild(script);
+    }
   });
 };
+
 /* =========================================================
    APP STUDIO PARENT CREDENTIALS
 ========================================================= */
@@ -366,10 +386,12 @@ export function PiAuthProvider({
 }: {
   children: ReactNode;
 }) {
-    const { status: sessionStatus } = useSession();
+  const { status: sessionStatus } = useSession();
+
   /* =========================================================
      PROVIDER STATE
   ========================================================= */
+
   const [
     isAuthenticated,
     setIsAuthenticated,
@@ -396,24 +418,48 @@ export function PiAuthProvider({
   ] = useState<LoginDTO | null>(null);
 
   const [
+    walletAddress,
+    setWalletAddress,
+  ] = useState<string | null>(null);
+
+  const [
     error,
     setError,
   ] = useState<string | null>(null);
 
   /* =========================================================
+     INCOMPLETE PAYMENT HANDLER
+  ========================================================= */
+
+  const handleIncompletePayment = async (
+  payment: PiPayment
+): Promise<void> => {
+  const paymentId = payment.identifier;
+
+  if (!paymentId) {
+    console.error(
+      "Incomplete Pi payment has no identifier."
+    );
+    return;
+  }
+
+  console.log(
+    "Incomplete Pi payment detected:",
+    paymentId
+  );
+
+  // Server-side recovery will be connected here
+  // after its API route has been implemented.
+};
+
+  /* =========================================================
      LOCAL NEXT.JS PI LOGIN
-     
-     The browser sends the Pi access token to our own
-     Next.js API route:
-     
-       POST /api/pi/login
-     
-     The server then verifies the token directly with Pi.
   ========================================================= */
 
   const authenticateAndLogin = async (
     accessToken: string,
-    _appId: string | null
+    _appId: string | null,
+    walletAddress: string | null
   ): Promise<void> => {
     setAuthMessage("Verifying Pi account...");
 
@@ -429,13 +475,15 @@ export function PiAuthProvider({
     const loginRes =
       await api.post<{
         success: boolean;
-        user?: {
-          uid: string;
-          username: string;
-        };
+      user?: {
+  uid: string;
+  username: string;
+  walletAddress: string | null;
+};
         message?: string;
       }>("/api/pi/login", {
         accessToken,
+        walletAddress,
       });
 
     if (
@@ -448,116 +496,23 @@ export function PiAuthProvider({
       );
     }
 
-    /*
-     * Authentication succeeded.
-     * Store the Pi token for authenticated API calls
-     * during this browser session.
-     */
     setPiAccessToken(accessToken);
-
     setApiAuthToken(accessToken);
 
-    /*
-     * Our local application user representation.
-     *
-     * Pi provides uid and username.
-     * Other application-specific fields start with
-     * safe defaults and can be populated later from
-     * our own database.
-     */
-    setUserData({
-      id: loginRes.data.user.uid,
-      username: loginRes.data.user.username,
-      credits_balance: 0,
-      terms_accepted: true,
-    });
+   setUserData({
+  id: loginRes.data.user.uid,
+  username: loginRes.data.user.username,
+  credits_balance: 0,
+  terms_accepted: true,
+  walletAddress: loginRes.data.user.walletAddress,
+});
 
-    setAuthMessage("Pi authentication successful.");
-  };
+    setIsAuthenticated(true);
 
-  /* =========================================================
-     ERROR MESSAGE
-  ========================================================= */
-
-  const getErrorMessage = (
-    authError: unknown
-  ): string => {
-    if (!(authError instanceof Error)) {
-      return (
-        "An unexpected error occurred. Please try again."
-      );
-    }
-
-    const errorMessage =
-      authError.message;
-
-    if (
-      errorMessage.includes(
-        "SDK failed to load"
-      )
-    ) {
-      return (
-        "Failed to load Pi Network SDK. " +
-        "Please check your internet connection."
-      );
-    }
-
-    if (
-      errorMessage.includes(
-        "access token"
-      )
-    ) {
-      return (
-        "Pi authentication did not provide a valid access token."
-      );
-    }
-
-    if (
-      errorMessage.includes(
-        "authentication"
-      ) ||
-      errorMessage.includes(
-        "Authentication"
-      )
-    ) {
-      return (
-        "Pi Network authentication failed. " +
-        "Please try again."
-      );
-    }
-
-    if (
-      errorMessage.includes(
-        "verify"
-      ) ||
-      errorMessage.includes(
-        "verified"
-      )
-    ) {
-      return (
-        "Pi account verification failed. " +
-        "Please try again."
-      );
-    }
-
-    return (
-      `Authentication error: ${errorMessage}`
+    setAuthMessage(
+      "Pi authentication successful."
     );
   };
-
-  /* =========================================================
-     INCOMPLETE PAYMENT CALLBACK
-  ========================================================= */
-
-  const handleIncompletePayment =
-    async (
-      payment: PiPayment
-    ): Promise<void> => {
-      console.log(
-        "Incomplete Pi payment found:",
-        payment
-      );
-    };
 
   /* =========================================================
      PI SDK AUTHENTICATION
@@ -565,18 +520,20 @@ export function PiAuthProvider({
 
   const authenticateViaPiSdk =
     async (): Promise<void> => {
-      setAuthMessage(
-        "Initializing Pi Network..."
-      );
+      setAuthMessage("Initializing Pi Network...");
 
       await window.Pi.init({
         version: "2.0",
-        sandbox:
-          PI_NETWORK_CONFIG.SANDBOX,
+        sandbox: PI_NETWORK_CONFIG.SANDBOX,
       });
 
       setAuthMessage(
         "Authenticating with Pi Network..."
+      );
+
+      console.log(
+        "PI SDK INIT CONFIG:",
+        PI_NETWORK_CONFIG
       );
 
       const piAuthResult =
@@ -584,6 +541,7 @@ export function PiAuthProvider({
           [
             "username",
             "payments",
+            "wallet_address",
           ],
           handleIncompletePayment
         );
@@ -597,20 +555,140 @@ export function PiAuthProvider({
         );
       }
 
+      console.log(
+        "Pi authentication user fields:",
+        Object.keys(piAuthResult.user ?? {})
+      );
+
+console.log(
+  "Wallet address value:",
+  piAuthResult.user?.wallet_address ?? "NOT RETURNED"
+);
+
+      console.log(
+        "Pi wallet address received:",
+        Boolean(
+          piAuthResult.user?.wallet_address
+        )
+      );
+
+   let receivedWalletAddress =
+  piAuthResult.user?.wallet_address?.trim() || null;
+
+let walletAddressSource = receivedWalletAddress
+  ? "Pi authentication"
+  : "Unavailable";
+
+if (!receivedWalletAddress) {
+  try {
+    const walletModule = window.Pi.Wallet;
+
+    if (
+      walletModule &&
+      typeof walletModule.getUserMigratedWalletAddresses === "function"
+    ) {
+      const walletResult =
+        await walletModule.getUserMigratedWalletAddresses();
+
+      const addresses = (walletResult.wallets ?? [])
+        .map((wallet) => wallet.publicKey?.trim())
+        .filter(
+          (address): address is string =>
+            typeof address === "string" && address.length > 0
+        );
+
+      if (addresses.length === 1) {
+        receivedWalletAddress = addresses[0];
+        walletAddressSource = "Pi Wallet SDK";
+      } else if (addresses.length > 1) {
+        console.warn(
+          "Multiple migrated Pi wallet addresses returned. Network selection is required."
+        );
+      }
+    }
+  } catch (walletError) {
+    console.warn(
+      "Unable to retrieve migrated Pi wallet addresses:",
+      walletError
+    );
+  }
+}
+
+console.log(
+  "Wallet address source:",
+  walletAddressSource
+);
+
+console.log(
+  "Wallet address available:",
+  Boolean(receivedWalletAddress)
+);
+
+setWalletAddress(receivedWalletAddress);
+
       /*
-       * IMPORTANT:
-       *
-       * We do NOT call the old App Studio backend
-       * login endpoint here.
-       *
-       * Everything goes through our own Next.js
-       * /api/pi/login route.
+       * Verify Pi identity through our own
+       * Next.js backend and send the SDK wallet
+       * address when one is provided.
        */
+
       await authenticateAndLogin(
         piAuthResult.accessToken,
-        null
+        null,
+        receivedWalletAddress
       );
     };
+
+  /* =========================================================
+     ERROR MESSAGE
+  ========================================================= */
+
+  const getErrorMessage = (
+    authError: unknown
+  ): string => {
+    if (!(authError instanceof Error)) {
+      return DEFAULT_ERROR_MESSAGE;
+    }
+
+    const errorMessage =
+      authError.message;
+
+    if (
+      errorMessage.includes("SDK failed to load")
+    ) {
+      return (
+        "Failed to load Pi Network SDK. " +
+        "Please check your internet connection."
+      );
+    }
+
+    if (
+      errorMessage.includes("access token")
+    ) {
+      return (
+        "Pi authentication did not provide a valid access token."
+      );
+    }
+
+    if (
+      errorMessage.includes("authentication") ||
+      errorMessage.includes("Authentication")
+    ) {
+      return (
+        "Pi Network authentication failed. " +
+        "Please try again."
+      );
+    }
+
+    if (errorMessage.includes("verify")) {
+      return (
+        "Unable to verify your Pi account. " +
+        "Please try again."
+      );
+    }
+
+    return errorMessage || DEFAULT_ERROR_MESSAGE;
+  };
 
   /* =========================================================
      INITIALIZE PI AND AUTHENTICATE
@@ -620,51 +698,55 @@ export function PiAuthProvider({
     async (): Promise<void> => {
       setError(null);
       setHasError(false);
-      console.count("Pi authentication initialization");
+
+      console.count(
+        "Pi authentication initialization"
+      );
+
       setIsAuthenticated(false);
 
       try {
         /*
-         * First check whether the application is running
-         * inside the Pi/App Studio iframe and whether the
-         * parent can provide credentials.
+         * First check whether the application is
+         * running inside the Pi/App Studio iframe.
          */
+
         const parentCredentials =
           await requestParentCredentials();
 
         console.log(
-          "Pi parent credentials:",
-          parentCredentials
+          "Pi parent credentials received:",
+          Boolean(parentCredentials)
         );
 
         if (parentCredentials) {
           /*
            * Parent supplied a Pi access token.
-           * Still send it through our own Next.js
-           * verification route.
+           * Verify it through our own backend.
            */
+
           await authenticateAndLogin(
             parentCredentials.accessToken,
-            parentCredentials.appId
+            parentCredentials.appId,
+            null
           );
         } else {
           /*
            * Normal browser/Pi SDK flow.
            */
+
           setAuthMessage(
             "Loading Pi Network SDK..."
           );
 
           if (
-            typeof window.Pi ===
-            "undefined"
+            typeof window.Pi === "undefined"
           ) {
             await loadPiSDK();
           }
 
           if (
-            typeof window.Pi ===
-            "undefined"
+            typeof window.Pi === "undefined"
           ) {
             throw new Error(
               "SDK failed to load: Pi object not available after script load"
@@ -692,26 +774,24 @@ export function PiAuthProvider({
         setAuthMessage(message);
       }
     };
-      /* =========================================================
+
+  /* =========================================================
      INITIAL AUTHENTICATION
   ========================================================= */
 
   useEffect(() => {
+    if (sessionStatus === "loading") {
+      return;
+    }
+
     let cancelled = false;
 
     const initialize = async () => {
-      try {
-        await initializePiAndAuthenticate();
-      } catch (authError) {
-        if (cancelled) {
-          return;
-        }
-
-        console.error(
-          "Initial Pi authentication failed:",
-          authError
-        );
+      if (cancelled) {
+        return;
       }
+
+      await initializePiAndAuthenticate();
     };
 
     initialize();
@@ -719,21 +799,72 @@ export function PiAuthProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sessionStatus]);
 
   /* =========================================================
      CONTEXT VALUE
   ========================================================= */
 
-  const contextValue: PiAuthContextType = {
+
+  const signInWithPiOAuth = async (): Promise<void> => {
+    try {
+      setError(null);
+      setHasError(false);
+      setAuthMessage("Starting Pi Sign-in...");
+
+      const clientId =
+        process.env.NEXT_PUBLIC_PI_OAUTH_CLIENT_ID;
+
+      if (!clientId) {
+        throw new Error(
+          "Pi OAuth Client ID is missing. Check your .env.local file."
+        );
+      }
+
+      if (typeof window === "undefined" || !window.Pi) {
+        throw new Error(
+          "Pi SDK is not available. Open the app in Pi Browser."
+        );
+      }
+
+      await window.Pi.init({
+        version: "2.0",
+        sandbox: PI_NETWORK_CONFIG.SANDBOX,
+      });
+
+      const state = crypto.randomUUID();
+
+      sessionStorage.setItem("pi_oauth_state", state);
+
+      window.Pi.signIn({
+        clientId,
+        redirectUri: `${window.location.origin}/signin/callback`,
+        scopes: ["username", "wallet_address"],
+        state,
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to start Pi Sign-in.";
+
+      setError(message);
+      setHasError(true);
+      setAuthMessage(message);
+    }
+  };
+
+
+   const contextValue: PiAuthContextType = {
     isAuthenticated,
     authMessage,
     hasError,
     piAccessToken,
     userData,
+    walletAddress,
     error,
-    reinitialize:
-      initializePiAndAuthenticate,
+    reinitialize: initializePiAndAuthenticate,
+    signInWithPiOAuth,
   };
 
   return (
@@ -744,6 +875,7 @@ export function PiAuthProvider({
     </PiAuthContext.Provider>
   );
 }
+
 /* =========================================================
    USE PI AUTH
 ========================================================= */

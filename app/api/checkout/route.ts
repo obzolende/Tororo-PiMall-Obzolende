@@ -71,7 +71,23 @@ export async function POST() {
         { status: 400 }
       );
     }
+/* --------------------------------
+   ENSURE ONE BUSINESS PER ORDER
+-------------------------------- */
 
+const businessIds = new Set(
+  cart.items.map((item) => item.product.business.id)
+);
+
+if (businessIds.size !== 1) {
+  return NextResponse.json(
+    {
+      message:
+        "Please checkout products from one business at a time. Remove products from other businesses to continue.",
+    },
+    { status: 400 }
+  );
+}
     /* --------------------------------
        VERIFY PRODUCTS AND STOCK
     -------------------------------- */
@@ -120,6 +136,33 @@ export async function POST() {
       }
     }
 
+/* --------------------------------
+   VALIDATE PI PRODUCT PRICES
+-------------------------------- */
+
+const productsWithoutPiPrice =
+  cart.items.filter(
+    (item) =>
+      item.product.piPrice == null ||
+      !Number.isFinite(
+        Number(item.product.piPrice)
+      ) ||
+      Number(item.product.piPrice) <= 0
+  );
+
+if (productsWithoutPiPrice.length > 0) {
+  return NextResponse.json(
+    {
+      message:
+        "Some products do not have valid Pi prices. Please contact the sellers before checkout.",
+      products: productsWithoutPiPrice.map(
+        (item) => item.product.name
+      ),
+    },
+    { status: 400 }
+  );
+}
+
     /* --------------------------------
        CALCULATE TOTALS
     -------------------------------- */
@@ -132,19 +175,14 @@ export async function POST() {
             item.quantity,
         0
       );
-
     const subtotalPi =
-      cart.items.reduce(
-        (sum, item) =>
-          sum +
-          Number(
-            item.product.piPrice ??
-              item.product.price
-          ) *
-            item.quantity,
-        0
-      );
-
+  cart.items.reduce(
+    (sum, item) =>
+      sum +
+      Number(item.product.piPrice) *
+        item.quantity,
+    0
+  );
     const shippingPi =
       cart.items.length > 0
         ? SHIPPING_PI
@@ -155,7 +193,6 @@ export async function POST() {
 
     const totalAmount =
       subtotalUGX;
-
     /* --------------------------------
        PREVENT DUPLICATE ACTIVE ORDERS
     -------------------------------- */
@@ -166,22 +203,54 @@ export async function POST() {
           userId: user.id,
           status: "PENDING",
         },
+        include: {
+          items: true,
+        },
         orderBy: {
           createdAt: "desc",
         },
       });
 
     if (existingOrder) {
+      const sameItems =
+        existingOrder.items.length === cart.items.length &&
+        cart.items.every((cartItem) => {
+          const orderItem = existingOrder.items.find(
+            (item) => item.productId === cartItem.productId
+          );
+
+          return (
+            orderItem !== undefined &&
+            orderItem.quantity === cartItem.quantity &&
+            Number(orderItem.unitPrice) ===
+              Number(cartItem.product.price) &&
+            Number(orderItem.unitPiPrice ?? orderItem.unitPrice) ===
+             Number(cartItem.product.piPrice)
+          );
+        });
+
+      const sameTotals =
+        Number(existingOrder.totalAmount) === totalAmount &&
+        Math.abs(
+          Number(existingOrder.totalPi) - totalPi
+        ) <= 0.00000001;
+
+      if (!sameItems || !sameTotals) {
+        return NextResponse.json(
+          {
+            message:
+              "Your previous pending order does not match your current cart. Please resolve that order before starting another checkout.",
+          },
+          { status: 409 }
+        );
+      }
+
       return NextResponse.json({
-        message:
-          "A pending order already exists for this cart.",
+        message: "Your matching pending order already exists.",
         orderId: existingOrder.id,
-        orderNumber:
-          existingOrder.orderNumber,
-        totalAmount:
-          existingOrder.totalAmount,
-        totalPi:
-          existingOrder.totalPi,
+        orderNumber: existingOrder.orderNumber,
+        totalAmount: existingOrder.totalAmount,
+        totalPi: existingOrder.totalPi,
         shippingPi,
       });
     }
@@ -215,15 +284,17 @@ export async function POST() {
       await prisma.$transaction(
         async (tx) => {
           const newOrder =
-            await tx.order.create({
-              data: {
-                orderNumber,
-                userId: user.id,
-                totalAmount,
-                totalPi,
-                status: "PENDING",
-              },
-            });
+  await tx.order.create({
+    data: {
+      orderNumber,
+      userId: user.id,
+      totalAmount,
+      subtotalPi,
+      shippingPi,
+      totalPi,
+      status: "PENDING",
+    },
+  });
 
           await tx.orderItem.createMany({
             data: cart.items.map(

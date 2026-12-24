@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -9,6 +10,7 @@ import {
   Clock,
   CheckCircle,
   Truck,
+  Search,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -45,6 +47,9 @@ interface SellerOrder {
 export default function SellerOrdersPage() {
   const [orders, setOrders] = useState<SellerOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     loadOrders();
@@ -52,19 +57,27 @@ export default function SellerOrdersPage() {
 
   async function loadOrders() {
     try {
-      const response = await fetch(
-        "/api/seller-center/orders"
-      );
-
+      const response = await fetch("/api/seller-center/orders");
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data?.message || "Unable to load seller orders."
-        );
+        throw new Error(data?.message || "Unable to load seller orders.");
       }
 
-      setOrders(Array.isArray(data) ? data : []);
+      const normalizedOrders = Array.isArray(data)
+        ? data.map((order: any) => ({
+            ...order,
+            buyer: order.buyer ?? {
+              id: order.user?.id ?? "",
+              name: [order.user?.firstName, order.user?.lastName]
+                .filter(Boolean)
+                .join(" ") || null,
+              email: order.user?.email ?? null,
+            },
+          }))
+        : [];
+
+      setOrders(normalizedOrders);
     } catch (error) {
       console.error("Seller Orders Error:", error);
       setOrders([]);
@@ -73,56 +86,114 @@ export default function SellerOrdersPage() {
     }
   }
 
+  async function handleStatusChange(
+    orderId: string,
+    newStatus: string
+  ) {
+    const previousOrders = orders;
+
+    setUpdatingOrderId(orderId);
+
+    try {
+      const response = await fetch("/api/seller/orders", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId,
+          status: newStatus,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || "Could not update order status."
+        );
+      }
+
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === orderId
+            ? { ...order, status: newStatus }
+            : order
+        )
+      );
+
+      alert("Order status updated successfully!");
+    } catch (error) {
+      setOrders(previousOrders);
+
+      console.error("Order status update error:", error);
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Failed to update order status."
+      );
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
   function getStatusIcon(status: string) {
     switch (status) {
       case "CONFIRMED":
-        return (
-          <CheckCircle className="h-5 w-5 text-green-600" />
-        );
+        return <CheckCircle className="h-5 w-5 text-green-600" />;
 
       case "PROCESSING":
-        return (
-          <Package className="h-5 w-5 text-blue-600" />
-        );
+        return <Package className="h-5 w-5 text-blue-600" />;
 
       case "SHIPPED":
-        return (
-          <Truck className="h-5 w-5 text-purple-600" />
-        );
+        return <Truck className="h-5 w-5 text-purple-600" />;
 
       case "DELIVERED":
-        return (
-          <CheckCircle className="h-5 w-5 text-green-600" />
-        );
+        return <CheckCircle className="h-5 w-5 text-green-600" />;
 
       default:
-        return (
-          <Clock className="h-5 w-5 text-yellow-600" />
-        );
+        return <Clock className="h-5 w-5 text-yellow-600" />;
     }
   }
 
   function getStatusLabel(status: string) {
     switch (status) {
+      case "PENDING":
+        return "Pending";
       case "CONFIRMED":
         return "Confirmed";
-
       case "PROCESSING":
         return "Processing";
-
       case "SHIPPED":
         return "Shipped";
-
       case "DELIVERED":
         return "Delivered";
-
       case "CANCELLED":
         return "Cancelled";
-
       default:
         return status;
     }
   }
+
+  const filteredOrders = orders.filter((order) => {
+    const search = searchTerm.trim().toLowerCase();
+
+    const matchesSearch =
+      !search ||
+      [
+        order.orderNumber,
+        order.buyer?.name,
+        order.buyer?.email,
+      ].some((value) =>
+        String(value ?? "").toLowerCase().includes(search)
+      );
+
+    const matchesStatus =
+      statusFilter === "ALL" || order.status === statusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
 
   if (loading) {
     return (
@@ -133,11 +204,11 @@ export default function SellerOrdersPage() {
       </div>
     );
   }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100">
       <div className="container mx-auto px-6 py-10">
-
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-8 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-4xl font-bold">
               Seller Orders
@@ -156,10 +227,37 @@ export default function SellerOrdersPage() {
           </Link>
         </div>
 
-        {orders.length === 0 ? (
+        <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
+
+            <input
+              type="text"
+              placeholder="Search order number or customer..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full rounded-lg border bg-white py-3 pl-10 pr-4 outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full rounded-lg border bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="ALL">All Orders</option>
+            <option value="PENDING">Pending</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="PROCESSING">Processing</option>
+            <option value="SHIPPED">Shipped</option>
+            <option value="DELIVERED">Delivered</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+
+        {filteredOrders.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
-
               <ShoppingBag className="mx-auto mb-4 h-16 w-16 text-gray-400" />
 
               <h2 className="text-2xl font-bold">
@@ -167,32 +265,25 @@ export default function SellerOrdersPage() {
               </h2>
 
               <p className="mt-3 text-gray-600">
-                No customers have ordered your products yet.
+                {searchTerm || statusFilter !== "ALL"
+                  ? "No orders match your search or selected filter."
+                  : "You have not received any orders yet."}
               </p>
-
             </CardContent>
           </Card>
         ) : (
           <div className="space-y-6">
-
-            {orders.map((order) => (
-              <Card
-                key={order.id}
-                className="shadow-lg"
-              >
+            {filteredOrders.map((order) => (
+              <Card key={order.id} className="shadow-lg">
                 <CardHeader>
-
                   <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-
                     <div>
                       <CardTitle>
                         {order.orderNumber}
                       </CardTitle>
 
                       <p className="mt-1 text-sm text-gray-500">
-                        {new Date(
-                          order.createdAt
-                        ).toLocaleString()}
+                        {new Date(order.createdAt).toLocaleString()}
                       </p>
                     </div>
 
@@ -203,28 +294,22 @@ export default function SellerOrdersPage() {
                         {getStatusLabel(order.status)}
                       </span>
                     </div>
-
                   </div>
-
                 </CardHeader>
 
                 <CardContent>
-
                   <div className="grid gap-6 md:grid-cols-2">
-
                     <div>
                       <h3 className="font-semibold">
                         Customer
                       </h3>
 
                       <p className="mt-2 text-gray-600">
-                        {order.buyer?.name ||
-                          "Customer"}
+                        {order.buyer?.name || "Customer"}
                       </p>
 
                       <p className="text-sm text-gray-500">
-                        {order.buyer?.email ||
-                          "No email"}
+                        {order.buyer?.email || "No email"}
                       </p>
                     </div>
 
@@ -236,38 +321,30 @@ export default function SellerOrdersPage() {
                       <p className="mt-2 text-xl font-bold text-purple-600">
                         π{" "}
                         {order.totalPi != null
-                          ? Number(
-                              order.totalPi
-                            ).toFixed(2)
+                          ? Number(order.totalPi).toFixed(2)
                           : "0.00"}
                       </p>
 
                       <p className="text-sm text-gray-500">
                         UGX{" "}
                         {order.totalAmount != null
-                          ? Number(
-                              order.totalAmount
-                            ).toLocaleString()
+                          ? Number(order.totalAmount).toLocaleString()
                           : "0"}
                       </p>
                     </div>
-
                   </div>
 
                   <div className="mt-6">
-
                     <h3 className="mb-3 font-semibold">
                       Products
                     </h3>
 
                     <div className="space-y-3">
-
                       {order.items.map((item) => (
                         <div
                           key={item.id}
                           className="flex items-center justify-between rounded-lg border bg-gray-50 p-4"
                         >
-
                           <div>
                             <p className="font-medium">
                               {item.product.name}
@@ -282,188 +359,48 @@ export default function SellerOrdersPage() {
                             π{" "}
                             {item.unitPiPrice != null
                               ? (
-                                  Number(
-                                    item.unitPiPrice
-                                  ) *
+                                  Number(item.unitPiPrice) *
                                   item.quantity
                                 ).toFixed(2)
                               : "0.00"}
                           </p>
-
                         </div>
                       ))}
-
                     </div>
-
                   </div>
 
-                  <div className="mt-6 flex flex-wrap gap-3">
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <Link href={`/seller-center/orders/${order.id}`}>
+  View Details
+</Link>
 
-  {order.status === "CONFIRMED" && (
-    <Button
-      onClick={async () => {
-        try {
-          const response = await fetch(
-            `/api/seller-center/orders/${order.id}`,
-            {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                status: "PROCESSING",
-              }),
-            }
-          );
+                    <select
+                      value={order.status}
+                      disabled={updatingOrderId === order.id}
+                      onChange={(e) =>
+                        handleStatusChange(order.id, e.target.value)
+                      }
+                      className="rounded-lg border bg-white px-4 py-2 text-sm disabled:opacity-50"
+                    >
+                      <option value="PENDING">Pending</option>
+                      <option value="CONFIRMED">Confirmed</option>
+                      <option value="PROCESSING">Processing</option>
+                      <option value="SHIPPED">Shipped</option>
+                      <option value="DELIVERED">Delivered</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
 
-          const data = await response.json();
-
-          if (!response.ok) {
-            throw new Error(
-              data?.message || "Unable to process order."
-            );
-          }
-
-          setOrders((currentOrders) =>
-            currentOrders.map((currentOrder) =>
-              currentOrder.id === order.id
-                ? {
-                    ...currentOrder,
-                    status: "PROCESSING",
-                  }
-                : currentOrder
-            )
-          );
-
-          alert("Order moved to Processing.");
-        } catch (error: any) {
-          console.error(error);
-          alert(
-            error?.message ||
-              "Unable to process order."
-          );
-        }
-      }}
-    >
-      Process Order
-    </Button>
-  )}
-
-  {order.status === "PROCESSING" && (
-    <Button
-      onClick={async () => {
-        try {
-          const response = await fetch(
-            `/api/seller-center/orders/${order.id}`,
-            {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                status: "SHIPPED",
-              }),
-            }
-          );
-
-          const data = await response.json();
-
-          if (!response.ok) {
-            throw new Error(
-              data?.message || "Unable to ship order."
-            );
-          }
-
-          setOrders((currentOrders) =>
-            currentOrders.map((currentOrder) =>
-              currentOrder.id === order.id
-                ? {
-                    ...currentOrder,
-                    status: "SHIPPED",
-                  }
-                : currentOrder
-            )
-          );
-
-          alert("Order marked as Shipped.");
-        } catch (error: any) {
-          console.error(error);
-          alert(
-            error?.message ||
-              "Unable to ship order."
-          );
-        }
-      }}
-    >
-      Mark Shipped
-    </Button>
-  )}
-
-  {order.status === "SHIPPED" && (
-    <Button
-      onClick={async () => {
-        try {
-          const response = await fetch(
-            `/api/seller-center/orders/${order.id}`,
-            {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                status: "DELIVERED",
-              }),
-            }
-          );
-
-          const data = await response.json();
-
-          if (!response.ok) {
-            throw new Error(
-              data?.message ||
-                "Unable to complete delivery."
-            );
-          }
-
-          setOrders((currentOrders) =>
-            currentOrders.map((currentOrder) =>
-              currentOrder.id === order.id
-                ? {
-                    ...currentOrder,
-                    status: "DELIVERED",
-                  }
-                : currentOrder
-            )
-          );
-
-          alert("Order marked as Delivered.");
-        } catch (error: any) {
-          console.error(error);
-          alert(
-            error?.message ||
-              "Unable to mark order as delivered."
-          );
-        }
-      }}
-    >
-      Mark Delivered
-    </Button>
-  )}
-
-  <Link href={`/order/${order.id}`}>
-    <Button variant="outline">
-      View Details
-    </Button>
-  </Link>
-
-</div>
+                    {updatingOrderId === order.id && (
+                      <span className="text-sm text-gray-500">
+                        Updating...
+                      </span>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             ))}
-
           </div>
         )}
-
       </div>
     </div>
   );

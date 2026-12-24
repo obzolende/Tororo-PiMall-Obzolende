@@ -67,7 +67,8 @@ export default function PiPaymentButton({
                 "/api/pi/payments/approve",
                 {
                   method: "POST",
-                  headers: {
+credentials: "include",
+headers: {
                     "Content-Type": "application/json",
                   },
                   body: JSON.stringify({
@@ -77,10 +78,18 @@ export default function PiPaymentButton({
               );
 
               if (!response.ok) {
-                throw new Error(
-                  "Pi payment approval failed."
-                );
-              }
+  const errorData = await response.json().catch(() => null);
+
+  console.error("Pi approval API response:", {
+    status: response.status,
+    data: errorData,
+  });
+
+  throw new Error(
+    errorData?.message ||
+    `Pi payment approval failed. HTTP ${response.status}`
+  );
+}
             } catch (error) {
               console.error(
                 "Payment approval error:",

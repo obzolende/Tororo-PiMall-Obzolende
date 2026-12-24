@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -8,6 +9,10 @@ import {
   Plus,
   Package,
   Store,
+  Star,
+  Pencil,
+  Trash2,
+  Eye,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -42,19 +47,20 @@ interface SellerProduct {
 }
 
 export default function SellerProductsPage() {
-  const [products, setProducts] = useState<
-    SellerProduct[]
-  >([]);
+  const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const [loading, setLoading] =
-    useState(true);
-
+  // Load seller products.
   useEffect(() => {
     loadProducts();
   }, []);
 
   async function loadProducts() {
     try {
+      setLoading(true);
+      setError("");
+
       const response = await fetch(
         "/api/seller-center/products"
       );
@@ -63,33 +69,33 @@ export default function SellerProductsPage() {
 
       if (!response.ok) {
         throw new Error(
-          data?.message ||
-            "Unable to load seller products."
+          data?.message || "Unable to load seller products."
         );
       }
 
       setProducts(
         Array.isArray(data) ? data : []
       );
-    } catch (error) {
-      console.error(
-        "Seller Products Error:",
-        error
-      );
+    } catch (err) {
+      console.error("Seller Products Error:", err);
 
-      setProducts([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load products."
+      );
     } finally {
       setLoading(false);
     }
   }
+
+  // Soft-delete a product.
   async function handleDelete(productId: string) {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this product? This action cannot be undone."
+      "Are you sure you want to remove this product from your active listings?"
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
       const response = await fetch(
@@ -112,19 +118,17 @@ export default function SellerProductsPage() {
           (product) => product.id !== productId
         )
       );
-    } catch (error) {
-      console.error(
-        "Delete product error:",
-        error
-      );
+    } catch (err) {
+      console.error("Delete product error:", err);
 
       alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete product."
+        err instanceof Error
+          ? err.message
+          : "Unable to remove product."
       );
     }
   }
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -135,35 +139,53 @@ export default function SellerProductsPage() {
     );
   }
 
+  if (error) {
+    return (
+      <div className="min-h-screen p-8 bg-orange-50">
+        <div className="max-w-4xl mx-auto text-center">
+          <p className="text-red-600 mb-5">{error}</p>
+
+          <Button onClick={loadProducts}>
+            Try Again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const featuredCount = products.filter(
+    (product) => product.featured
+  ).length;
+
+  const activeCount = products.filter(
+    (product) => product.active
+  ).length;
+
+  const outOfStockCount = products.filter(
+    (product) => product.quantity <= 0
+  ).length;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-yellow-50">
-
       <div className="container mx-auto px-4 py-8">
 
-        {/* Header */}
-
+        {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-
           <div>
-
             <div className="flex items-center gap-3">
-
               <Boxes className="w-10 h-10 text-orange-600" />
 
               <h1 className="text-4xl font-bold">
                 My Products
               </h1>
-
             </div>
 
             <p className="mt-2 text-gray-600">
               Manage products belonging to your businesses.
             </p>
-
           </div>
 
-          <div className="flex gap-3">
-
+          <div className="flex flex-wrap gap-3">
             <Link href="/seller-center">
               <Button variant="outline">
                 <ArrowLeft className="w-4 h-4 mr-2" />
@@ -177,52 +199,62 @@ export default function SellerProductsPage() {
                 Add Product
               </Button>
             </Link>
-
           </div>
-
         </div>
 
-        {/* Product Count */}
-
-        <div className="mb-6">
+        {/* Product Statistics */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
 
           <Card>
-
-            <CardContent className="p-6">
-
-              <div className="flex items-center gap-4">
-
-                <div className="rounded-full bg-orange-100 p-4">
-                  <Package className="w-8 h-8 text-orange-600" />
-                </div>
-
-                <div>
-
-                  <p className="text-sm text-gray-500">
-                    Total Products
-                  </p>
-
-                  <p className="text-3xl font-bold">
-                    {products.length}
-                  </p>
-
-                </div>
-
-              </div>
-
+            <CardContent className="p-5">
+              <p className="text-sm text-gray-500">
+                Total Products
+              </p>
+              <p className="text-3xl font-bold mt-2">
+                {products.length}
+              </p>
             </CardContent>
+          </Card>
 
+          <Card>
+            <CardContent className="p-5">
+              <p className="text-sm text-gray-500">
+                Featured Products
+              </p>
+              <p className="text-3xl font-bold mt-2 text-orange-600">
+                {featuredCount}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <p className="text-sm text-gray-500">
+                Active Products
+              </p>
+              <p className="text-3xl font-bold mt-2 text-green-600">
+                {activeCount}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <p className="text-sm text-gray-500">
+                Out of Stock
+              </p>
+              <p className="text-3xl font-bold mt-2 text-red-600">
+                {outOfStockCount}
+              </p>
+            </CardContent>
           </Card>
 
         </div>
 
         {/* Products */}
-
         {products.length === 0 ? (
           <Card>
-
             <CardContent className="py-12 text-center">
-
               <Boxes className="w-16 h-16 mx-auto mb-4 text-gray-400" />
 
               <h2 className="text-2xl font-bold">
@@ -239,23 +271,19 @@ export default function SellerProductsPage() {
                   Add Your First Product
                 </Button>
               </Link>
-
             </CardContent>
-
           </Card>
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
 
             {products.map((product) => (
-
               <Card
                 key={product.id}
-                className="overflow-hidden shadow-md"
+                className="overflow-hidden shadow-md hover:shadow-xl transition-shadow"
               >
 
                 {/* Product Image */}
-
-                <div className="h-48 bg-gray-100 flex items-center justify-center">
+                <div className="relative h-52 bg-gray-100 flex items-center justify-center">
 
                   {product.image ? (
                     <img
@@ -267,66 +295,67 @@ export default function SellerProductsPage() {
                     <Package className="w-20 h-20 text-gray-400" />
                   )}
 
+                  {/* Featured Badge */}
+                  {product.featured && (
+                    <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-yellow-400 px-3 py-1 text-xs font-bold text-yellow-950 shadow">
+                      <Star className="w-3 h-3 fill-current" />
+                      FEATURED
+                    </span>
+                  )}
+
+                  {/* Active Status */}
+                  <span
+                    className={`absolute top-3 right-3 rounded-full px-3 py-1 text-xs font-semibold ${
+                      product.active
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 text-red-700"
+                    }`}
+                  >
+                    {product.active ? "Active" : "Inactive"}
+                  </span>
                 </div>
 
                 <CardHeader>
-
                   <div className="flex items-start justify-between gap-3">
-
                     <div>
-
                       <CardTitle className="text-xl">
                         {product.name}
                       </CardTitle>
 
                       <p className="mt-1 text-sm text-gray-500">
-                        {product.category?.name ||
-                          "Uncategorized"}
+                        {product.category?.name || "Uncategorized"}
                       </p>
-
                     </div>
-
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        product.active
-                          ? "bg-green-100 text-green-700"
-                          : "bg-red-100 text-red-700"
-                      }`}
-                    >
-                      {product.active
-                        ? "Active"
-                        : "Inactive"}
-                    </span>
-
                   </div>
-
                 </CardHeader>
 
                 <CardContent>
 
+                  {/* Description */}
                   <p className="text-sm text-gray-600 line-clamp-3">
                     {product.description}
                   </p>
 
                   {/* Business */}
-
                   <div className="mt-4 flex items-center gap-2 text-sm text-gray-600">
-
                     <Store className="w-4 h-4" />
 
                     <span>
-                      {product.business?.name ||
-                        "My Business"}
+                      {product.business?.name || "My Business"}
                     </span>
-
                   </div>
 
-                  {/* Prices */}
+                  {/* SKU */}
+                  {product.sku && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      SKU: {product.sku}
+                    </p>
+                  )}
 
+                  {/* Prices */}
                   <div className="mt-4 grid grid-cols-2 gap-3">
 
                     <div className="rounded-lg bg-gray-50 p-3">
-
                       <p className="text-xs text-gray-500">
                         UGX Price
                       </p>
@@ -334,16 +363,12 @@ export default function SellerProductsPage() {
                       <p className="font-bold">
                         UGX{" "}
                         {product.price != null
-                          ? Number(
-                              product.price
-                            ).toLocaleString()
+                          ? Number(product.price).toLocaleString()
                           : "0"}
                       </p>
-
                     </div>
 
                     <div className="rounded-lg bg-purple-50 p-3">
-
                       <p className="text-xs text-gray-500">
                         Pi Price
                       </p>
@@ -351,22 +376,17 @@ export default function SellerProductsPage() {
                       <p className="font-bold text-purple-600">
                         π{" "}
                         {product.piPrice != null
-                          ? Number(
-                              product.piPrice
-                            ).toFixed(2)
-                          : "0.00"}
+                          ? Number(product.piPrice).toFixed(2)
+                          : "Not set"}
                       </p>
-
                     </div>
 
                   </div>
 
                   {/* Stock */}
-
                   <div className="mt-4 flex items-center justify-between rounded-lg border p-3">
-
                     <span className="text-sm text-gray-500">
-                      Stock
+                      Available Stock
                     </span>
 
                     <span
@@ -376,51 +396,62 @@ export default function SellerProductsPage() {
                           : "text-red-600"
                       }`}
                     >
-                      {product.quantity}
+                      {product.quantity > 0
+                        ? `${product.quantity} units`
+                        : "Out of stock"}
                     </span>
+                  </div>
+
+                  {/* Product Actions */}
+                  <div className="mt-5 grid grid-cols-1 gap-3">
+
+                    <Link
+                      href={`/product/${product.id}`}
+                      className="w-full"
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                      >
+                        <Eye className="w-4 h-4 mr-2" />
+                        View Product
+                      </Button>
+                    </Link>
+
+                    <Link
+                      href={`/seller-center/products/${product.id}/edit`}
+                      className="w-full"
+                    >
+                      <Button
+                        type="button"
+                        className="w-full"
+                      >
+                        <Pencil className="w-4 h-4 mr-2" />
+                        Edit Product
+                      </Button>
+                    </Link>
+
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="w-full"
+                      onClick={() => handleDelete(product.id)}
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Remove Product
+                    </Button>
 
                   </div>
 
-                  {/* Actions */}
-
-                 <div className="mt-5 grid grid-cols-1 gap-3">
-
-  <Link
-    href={`/product/${product.id}`}
-  >
-    <Button
-      variant="outline"
-      className="w-full"
-    >
-      View Product
-    </Button>
-  </Link>
-
- <Button asChild className="w-full">
-  <Link href={`/seller-center/products/${product.id}/edit`}>
-    Edit Product
-  </Link>
-</Button>
-  <Button
-    variant="destructive"
-    className="w-full"
-    onClick={() => handleDelete(product.id)}
-  >
-    Delete Product
-  </Button>
-
-</div>
                 </CardContent>
-
               </Card>
-
             ))}
 
           </div>
         )}
 
       </div>
-
     </div>
   );
 }

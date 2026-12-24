@@ -157,7 +157,30 @@ export async function POST(
         },
       });
     }
+const differentSellerItem =
+  await prisma.cartItem.findFirst({
+    where: {
+      cartId: cart.id,
+      product: {
+        businessId: {
+          not: product.businessId,
+        },
+      },
+    },
+  });
 
+if (differentSellerItem) {
+  return NextResponse.json(
+    {
+      success: false,
+      message:
+        "Your cart already contains products from another seller. Please complete your current checkout or clear your cart before shopping with a different seller.",
+    },
+    {
+      status: 409,
+    }
+  );
+}
     const existingItem =
       await prisma.cartItem.findFirst({
         where: {

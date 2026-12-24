@@ -1,5 +1,7 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { UserRole, UserStatus, OrderStatus } from "@prisma/client";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,34 +10,45 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user?.email) {
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+
+    if (!userId) {
       return NextResponse.json(
-        {
-          message: "Unauthorized",
-        },
-        {
-          status: 401,
-        }
+        { message: "Unauthorized." },
+        { status: 401 }
       );
     }
 
     const user = await prisma.user.findUnique({
       where: {
-        email: session.user.email,
+        id: userId,
       },
-      include: {
-        businesses: true,
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        businesses: {
+          select: {
+            id: true,
+          },
+        },
       },
     });
 
     if (!user) {
       return NextResponse.json(
-        {
-          message: "User not found.",
-        },
-        {
-          status: 404,
-        }
+        { message: "User not found." },
+        { status: 404 }
+      );
+    }
+
+    if (
+      user.role !== UserRole.SELLER ||
+      user.status !== UserStatus.ACTIVE
+    ) {
+      return NextResponse.json(
+        { message: "Active seller access required." },
+        { status: 403 }
       );
     }
 
@@ -94,7 +107,7 @@ export async function GET() {
       {
         id: string;
         orderNumber: string;
-        status: string;
+        status: OrderStatus;
         createdAt: Date;
       }
     >();
@@ -123,29 +136,27 @@ export async function GET() {
     const totalOrders = orders.length;
 
     const completedOrders = orders.filter(
-      (order) => order.status === "DELIVERED"
+      (order) => order.status === OrderStatus.DELIVERED
     ).length;
 
     const confirmedOrders = orders.filter(
-      (order) => order.status === "CONFIRMED"
+      (order) => order.status === OrderStatus.CONFIRMED
     );
 
     const processingOrders = orders.filter(
-      (order) => order.status === "PROCESSING"
+      (order) => order.status === OrderStatus.PROCESSING
     );
 
     const shippedOrders = orders.filter(
-      (order) => order.status === "SHIPPED"
+      (order) => order.status === OrderStatus.SHIPPED
     );
 
     const deliveredOrders = orders.filter(
-      (order) => order.status === "DELIVERED"
+      (order) => order.status === OrderStatus.DELIVERED
     );
 
     function calculatePiSales(
-      selectedOrders: {
-        id: string;
-      }[]
+      selectedOrders: { id: string }[]
     ) {
       const selectedIds = new Set(
         selectedOrders.map((order) => order.id)
@@ -162,8 +173,7 @@ export async function GET() {
 
           return (
             total +
-            Number(item.unitPiPrice) *
-              item.quantity
+            Number(item.unitPiPrice) * item.quantity
           );
         }, 0);
     }
@@ -192,31 +202,20 @@ export async function GET() {
     return NextResponse.json({
       totalOrders,
       completedOrders,
-
       totalPiSales,
       totalUgxSales,
-
       confirmedSales,
       processingSales,
       shippedSales,
       deliveredSales,
-
       recentOrders,
     });
   } catch (error) {
-    console.error(
-      "Seller Analytics API Error:",
-      error
-    );
+    console.error("Seller Analytics API Error:", error);
 
     return NextResponse.json(
-      {
-        message:
-          "Unable to load seller analytics.",
-      },
-      {
-        status: 500,
-      }
+      { message: "Unable to load seller analytics." },
+      { status: 500 }
     );
   }
 }

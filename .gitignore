@@ -38,3 +38,7 @@ next-env.d.ts
 /null)
 /{
 /SANDBOX
+
+# Local database and project backups - keep out of GitHub
+/backups/
+/tororo_pimall_before_financial_migration.dump

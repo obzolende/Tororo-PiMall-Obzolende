@@ -1,5 +1,7 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { UserRole, UserStatus, OrderStatus } from "@prisma/client";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,34 +10,45 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user?.email) {
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+
+    if (!userId) {
       return NextResponse.json(
-        {
-          message: "Unauthorized",
-        },
-        {
-          status: 401,
-        }
+        { message: "Unauthorized." },
+        { status: 401 }
       );
     }
 
     const user = await prisma.user.findUnique({
       where: {
-        email: session.user.email,
+        id: userId,
       },
-      include: {
-        businesses: true,
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        businesses: {
+          select: {
+            id: true,
+          },
+        },
       },
     });
 
     if (!user) {
       return NextResponse.json(
-        {
-          message: "User not found.",
-        },
-        {
-          status: 404,
-        }
+        { message: "User not found." },
+        { status: 404 }
+      );
+    }
+
+    if (
+      user.role !== UserRole.SELLER ||
+      user.status !== UserStatus.ACTIVE
+    ) {
+      return NextResponse.json(
+        { message: "Active seller access required." },
+        { status: 403 }
       );
     }
 
@@ -106,7 +119,7 @@ export async function GET() {
       {
         id: string;
         orderNumber: string;
-        status: string;
+        status: OrderStatus;
         createdAt: Date;
       }
     >();
@@ -127,16 +140,16 @@ export async function GET() {
       totalSalesPi += piValue;
       totalSalesUgx += ugxValue;
 
-      if (item.order.status === "DELIVERED") {
+      if (item.order.status === OrderStatus.DELIVERED) {
         deliveredSalesPi += piValue;
         deliveredSalesUgx += ugxValue;
       }
 
       if (
-        item.order.status === "PENDING" ||
-        item.order.status === "CONFIRMED" ||
-        item.order.status === "PROCESSING" ||
-        item.order.status === "SHIPPED"
+        item.order.status === OrderStatus.PENDING ||
+        item.order.status === OrderStatus.CONFIRMED ||
+        item.order.status === OrderStatus.PROCESSING ||
+        item.order.status === OrderStatus.SHIPPED
       ) {
         pendingSalesPi += piValue;
         pendingSalesUgx += ugxValue;
@@ -148,22 +161,23 @@ export async function GET() {
     const orders = Array.from(orderMap.values());
 
     const deliveredOrders = orders.filter(
-      (order) => order.status === "DELIVERED"
+      (order) => order.status === OrderStatus.DELIVERED
     ).length;
 
     const pendingOrders = orders.filter(
       (order) =>
-        order.status === "PENDING" ||
-        order.status === "CONFIRMED" ||
-        order.status === "PROCESSING" ||
-        order.status === "SHIPPED"
+        order.status === OrderStatus.PENDING ||
+        order.status === OrderStatus.CONFIRMED ||
+        order.status === OrderStatus.PROCESSING ||
+        order.status === OrderStatus.SHIPPED
     ).length;
 
     /*
      * Seller earnings currently equal delivered sales.
      *
-     * Platform commission will be introduced later
-     * through the settlement/commission system.
+     * This is gross sales, not final payable settlement.
+     * Platform commissions, refunds and escrow releases
+     * must be applied by the settlement system.
      */
     const sellerEarningsPi = deliveredSalesPi;
     const sellerEarningsUgx = deliveredSalesUgx;
@@ -171,10 +185,9 @@ export async function GET() {
     const recentEarnings = orders
       .slice(0, 10)
       .map((order) => {
-        const orderItemsForOrder =
-          orderItems.filter(
-            (item) => item.order.id === order.id
-          );
+        const orderItemsForOrder = orderItems.filter(
+          (item) => item.order.id === order.id
+        );
 
         let orderPi = 0;
         let orderUgx = 0;
@@ -182,14 +195,12 @@ export async function GET() {
         for (const item of orderItemsForOrder) {
           orderPi +=
             item.unitPiPrice != null
-              ? Number(item.unitPiPrice) *
-                item.quantity
+              ? Number(item.unitPiPrice) * item.quantity
               : 0;
 
           orderUgx +=
             item.unitPrice != null
-              ? Number(item.unitPrice) *
-                item.quantity
+              ? Number(item.unitPrice) * item.quantity
               : 0;
         }
 
@@ -206,35 +217,23 @@ export async function GET() {
     return NextResponse.json({
       totalSalesPi,
       totalSalesUgx,
-
       deliveredSalesPi,
       deliveredSalesUgx,
-
       pendingSalesPi,
       pendingSalesUgx,
-
       sellerEarningsPi,
       sellerEarningsUgx,
-
       totalOrders: orders.length,
       deliveredOrders,
       pendingOrders,
-
       recentEarnings,
     });
   } catch (error) {
-    console.error(
-      "Seller Earnings API Error:",
-      error
-    );
+    console.error("Seller Earnings API Error:", error);
 
     return NextResponse.json(
-      {
-        message: "Unable to load seller earnings.",
-      },
-      {
-        status: 500,
-      }
+      { message: "Unable to load seller earnings." },
+      { status: 500 }
     );
   }
 }

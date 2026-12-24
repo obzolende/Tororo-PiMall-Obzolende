@@ -1,5 +1,7 @@
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { UserRole, UserStatus } from "@prisma/client";
 
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,19 +10,23 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user?.email) {
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+
+    if (!userId) {
       return NextResponse.json(
-        { message: "Unauthorized" },
+        { message: "Unauthorized." },
         { status: 401 }
       );
     }
 
     const user = await prisma.user.findUnique({
       where: {
-        email: session.user.email,
+        id: userId,
       },
       select: {
         id: true,
+        role: true,
+        status: true,
         businesses: {
           where: {
             active: true,
@@ -42,6 +48,16 @@ export async function GET() {
       return NextResponse.json(
         { message: "User not found." },
         { status: 404 }
+      );
+    }
+
+    if (
+      user.role !== UserRole.SELLER ||
+      user.status !== UserStatus.ACTIVE
+    ) {
+      return NextResponse.json(
+        { message: "Active seller access required." },
+        { status: 403 }
       );
     }
 
